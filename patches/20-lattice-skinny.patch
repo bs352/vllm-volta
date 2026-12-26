@@ -1,0 +1,111 @@
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -36,6 +36,7 @@
+ _SKINNY_GGUF_AFFINE_OP = None
+ _SKINNY_GGUF_AFFINE_FUSED_OP = None
+ _SKINNY_GGUF_PREFILL_OP = None
++_SKINNY_GGUF_LATTICE_OP = None
+ _SKINNY_GGUF_ONES: dict = {}
+ _SKINNY_GGUF_PERM: dict = {}
+ 
+@@ -80,6 +81,15 @@
+         )
+     except AttributeError:
+         _SKINNY_GGUF_PREFILL_OP = None
++    # IQ3_XXS/IQ3_S lattice fused gate+up+silu is optional: an older .so
++    # leaves the canonical mixed-layer path untouched.
++    global _SKINNY_GGUF_LATTICE_OP
++    try:
++        _SKINNY_GGUF_LATTICE_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_lattice_w13_silu_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_LATTICE_OP = None
+ 
+ 
+ _skinny_gguf_load_ext()
+@@ -335,7 +345,62 @@
+     hs[inverse.long()] = hidden
+     down_out = down(hs, offsets, sorted_ids)
+     return torch.ops.vllm.sm70_small_expert_unroute(down_out, inverse, topk_weights)
++
++def _skinny_gguf_lattice_moe_forward(
++    x, ids, topk_weights, gate, up, down, experts, source_type
++):
++    # IQ3_XXS (18) / IQ3_S (21) canonical banks read in place by the fused
++    # lattice w13_silu kernel; decode-sized batches only (keep canonical
++    # prefill and the existing down bank untouched).
++    op = _SKINNY_GGUF_LATTICE_OP
++    tokens, top_k = ids.shape
++    slots = tokens * top_k
++    if (
++        op is None
++        or _SKINNY_GGUF_ROUTE_OP is None
++        or experts > 256
++        or slots > 512
++        or tokens <= 0
++        or x.dtype != torch.float16
++        or getattr(gate, "weights", None) is None
++        or getattr(gate, "stats", None) is None
++        or getattr(up, "weights", None) is None
++        or getattr(up, "stats", None) is None
++    ):
++        return None
++    k = int(gate.k)
++    n = int(gate.n)
++    if (
++        n <= 0 or n % 32 or k <= 0 or k % 64
++        or int(up.k) != k or int(up.n) != n
++        or gate.weights.dtype != torch.int32
++        or up.weights.dtype != torch.int32
++        or gate.stats.dtype not in (torch.int64, torch.uint64)
++    ):
++        return None
++    if (k // 16) % 16 == 0:
++        splitk = 16
++    elif (k // 16) % 8 == 0:
++        splitk = 8
++    elif (k // 16) % 4 == 0:
++        splitk = 4
++    else:
++        return None
++    perm, inverse, offsets, sorted_ids, gids, goff = (
++        _SKINNY_GGUF_ROUTE_OP(ids, experts)
++    )
++    inter = torch.empty((slots, n), dtype=torch.float16, device=x.device)
++    op(
++        x.contiguous(), gate.weights, gate.stats, up.weights, up.stats,
++        perm, gids, goff, top_k, inter, False, tokens, splitk, True,
++        int(source_type),
++    )
++    out = down(inter.contiguous(), offsets, sorted_ids)
++    return torch.ops.vllm.sm70_small_expert_unroute(
++        out, inverse, topk_weights
++    )
+ 
++
+ # 注：dump 证实 prepare 的 stats 对本布局已是平凡 [K/32, N] 行主序
+ # （探针 idx 为恒等），直接 view(uint8) 喂内核，无需任何映射。
+ from vllm.model_executor.layers.fused_moe.sm70_small_routing import (
+@@ -1746,6 +1811,21 @@
+                 self.num_experts,
+                 plan,
+             )
++        if _SKINNY_GGUF_LATTICE_OP is not None and layer.expert_map is None:
++            gate_bank = layer.gguf_expert_banks["w1"]
++            up_bank = layer.gguf_expert_banks["w3"]
++            source_type = getattr(gate_bank, "source_type", None)
++            if (
++                source_type in (18, 21)
++                and getattr(up_bank, "source_type", None) == source_type
++            ):
++                lattice_out = _skinny_gguf_lattice_moe_forward(
++                    x, ids, topk_weights, gate_bank, up_bank,
++                    layer.gguf_expert_banks["w2"], self.num_experts,
++                    source_type,
++                )
++                if lattice_out is not None:
++                    return lattice_out
+         if small_routing:
+             routed, offsets, sorted_ids, inverse = (
+                 torch.ops.vllm.sm70_small_expert_route(x, topk_ids, self.num_experts)

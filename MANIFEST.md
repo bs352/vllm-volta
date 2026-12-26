@@ -1,0 +1,64 @@
+# MANIFEST · sm70-gguf-kernels
+
+发布快照：2026-12-26（IQ4_XS 配置 + IQ3_XXS v20 解码/预填优化）
+
+## 运行环境
+
+- GPU：2× Tesla V100-SXM2 16GB（SM70），TP2，GPU 功耗上限 150W
+- 主机：x86_64，62 GiB RAM，CUDA 12.8 runtime，驱动 595 系列
+- 引擎：1Cat-vLLM v1.6.1+cu128（`1CatAI/1CatRT` 的 `v1.6.1` tag；旧名 `1Cat-vLLM`）
+- Python / torch：Python 3.12，torch 2.10.0+cu128
+- 模型：
+  - `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`（+ `00002`）
+  - `Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf`（+ `00002`）
+  - tokenizer 目录（与模型配套）
+  - 可选外挂视觉塔资产（`HF_CONFIG_PATH`、`VISUAL_SAFETENSORS`，不随仓库分发）
+
+## 扩展
+
+- 名称/版本：`gguf_skinny_sm70` v0.20.0（`ext/setup.py`）
+- 源码：`ext/src/`（11 个头/源文件；`lattice_codebooks.h` 来自 gguf-py/llama.cpp MIT，`LICENSE.v100-skinny` 为 vendored v100-skinny MIT notice）
+- 构建：`./build-ext.sh`（`TORCH_CUDA_ARCH_LIST=7.0`）；ABI 需匹配引擎 Python 3.12 / torch 2.10.0+cu128
+- 交付：仅源码，不包含预编译 `.so`
+
+## 补丁（按应用顺序）
+
+| 补丁 | 作用 | md5 |
+|---|---|---|
+| 05-small-expert-routing | 小批 MoE 路由整理（E=256/H=2048） | `8d0560527431106786dff0f097aea5ff` |
+| 06-lattice-vector-band | IQ3_XXS 小批向量内核形状 | `25294f5d6be7f666d5c7574586cd2498` |
+| 07-skinny-iq4-qpn | IQ4_XS skinny QPN + 混合量化保护 | `0253a261c31b2e155e0c9c42a1b7e1b0` |
+| 08-gguf-mtp-draft | GGUF MTP 草稿支持（MTP4） | `81d09aa7e3ec832f0877770ea3b250a4` |
+| 10-gguf-affine-blas-uncalibrated | 未标定 affine 预填 BLAS scratch | `abb6053ebcb0e9985dbe4b5d7483fd0f` |
+| 12-hc-fused-decode | HC decode 融合（M≤5 收窄） | `722669cf12903308bfb00931ffe0b16b` |
+| 13-q6k-lm-head | Q6_K lm_head GEMV + top1 | `f05a4fa293f0118f8de3a75caf560188` |
+| 15-dense-affine-gemv | Q8_0/Q5_K 稠密 affine GEMV | `09b3d2bb4772f4eb6f744eb63778096c` |
+| 17-qsa-prep-int8 | QSA INT8 prep 融合 | `6663d604d61458e0aff9eb1b0fe956ea` |
+| 18-gdn-verify-2step | GDN verify replay TT=8 | `3d76e13ad3d6147b1a8b731a28668a96` |
+| 19-router-select-plan | router select+plan 融合 | `b1fb6f1be27928780320e328322e71f1` |
+| 20-lattice-skinny | IQ3_XXS/IQ3_S canonical 直读 w13_silu | `ef8397e339de721667d156915eb52f7c` |
+| 21-lattice-down | IQ3 type21 down 单投影内核 | `7a5f6d851292a1eda56889f6e1d4f936` |
+| 22-lattice-prefill | IQ3 预填 macro-kernel（canonical lattice + 混合层 QPN down） | `44ef9f49dd6ae3cfbc73953cf7570128` |
+
+注：补丁 md5 为公开仓库整理后的值；与内部开发快照的差异仅来自补丁头部/注释中的私有路径、主机标签与备份名改写（未改变实际代码改动与 hunk 行数）。
+
+## 配置锚点
+
+- IQ4_XS：`launch.sh`（patch 05 06 07 08 10 12 13 15 17 18 19；`max-model-len=262144`、`max-num-batched-tokens=2048`、`gpu-memory-utilization=0.92`、INT8 KV、MTP4、24 GiB CPU KV offload；视觉塔可选）
+- IQ3_XXS：`launch-iq3.sh`（同一 `launch.sh` 模板；追加 patch 20 21 22；默认 `max-model-len=262144`，可用环境变量 `MAX_MODEL_LEN` 调大）
+- 环境变量模板见 `config.env.example`
+
+## 验收记录（2026-12-26）
+
+- **IQ4_XS（`results/iq4-p19-after.json`）**：256K/2048/0.92/INT8 KV/MTP4/视觉塔，KV **289,738**（1.11×）；chat 正常；bench `errors=[]`；冷预填 8K–185K 5,977/6,222/5,937/5,497 tok/s，解码 8K ~143、128K ~183、2×45K 单路 ~105/聚合 ~182 tok/s（旧快照）。
+- **IQ3_XXS 基线（`results/iq3-quick9101.json`）**：262144/文字/MTP4/INT8 KV；KV **491,175**（1.87×）；quick 8K ~133、128K ~121、2×45K 单路 ~98.5/聚合 ~186 tok/s。
+- **IQ3_XXS v19（`results/iq3-opt2-quick9101.json`、`results/iq3-opt2-full9102.json`）**：ext v0.19 + patches 05..21 + 视觉塔 + MTP4；KV **422,189**（1.61×）；chat `2`；视觉 smoke 7/42；`errors=[]`；quick 中位 8K 149.8、128K 149.5、2×45K 单路 118.1/聚合 213.3；trace kernel 19.19→16.66–16.72 ms/步。
+- **IQ3_XXS v20（`results/iq3-prefill-quick9103.json`、`results/iq3-prefill-full9104.json`）**：ext v0.20 + patches 05..22 + 视觉塔 + MTP4；KV **422,189**（不变）；chat `2`；视觉 smoke 7/42；`errors=[]`；8K 预填 trace 1.279 s / 6,285 tok/s（kernel 1,185.2 ms；prefill 中 canonical lattice/Lut4 归零）；full 冷预填 8K/64K/128K/185K 6,226/6,056/5,846/5,465 tok/s，2×128K 3,362 tok/s（TTFT 中位 37.845 s）、干扰长解码 77.45/71.92、并发预填 4,166/4,210；decode trace kernel 16.25 ms/步。
+- **三方同窗口（`results/threeway-1226/`）**：IQ4 / IQ3 v20 / NVFP4 冷预填与解码、短输出全部 `errors=[]`；中位数见根目录 README。2×128K 预填 IQ4 3,498 / IQ3 3,421 / NVFP4 3,043 tok/s；IQ3 短输出 213.6–264.2 tok/s。
+- **IQ3 上下文长度（`results/iq3-ctxlen-w8-w10/`）**：同配置仅调 `max-model-len`。带视觉塔：435K 启动成功、prompt 426,117 双 seed 各 3/3 口令 + 7/42，440K 差 0.03 GiB 启动失败；纯文本：500K 启动成功、prompt 490,875 双 seed 各 3/3，512K 差约 12.7k token。默认启动配置仍保持 262144。
+
+## 复现说明
+
+- 所有基线值受 GPU 功耗上限、集群温度、MTP 接受率与单轮波动影响；解码对比请使用多轮中位。
+- 435K/500K 等极限上下文未默认启用；调整 `MAX_MODEL_LEN` 前先确认 KV 池足够（日志中的 `GPU KV cache size`）。
+- 仅支持 1Cat-vLLM v1.6.1；上游 v2 已为 Rust 重写，补丁不适用。

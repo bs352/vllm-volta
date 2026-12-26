@@ -1,0 +1,167 @@
+# 17 · QSA INT8 融合准备（q/k GemmaRMSNorm + MRoPE + int8 KV cache 写 + scale）
+# 前置: ext/ v0.17.0+（skinny_gguf_qsa_prep_int8_sm70）。
+# 背景: INT8 QSA 路径不走厂商 FP16-only 的 _sm70_qsa_prep/qsa_prep_sm70_out（cache_dtype 必须 auto/float16），
+#       每次 QSA 层 decode 都要走 4 个 Triton 融合核（norm/MRoPE，合计 ~13µs）再单独跑
+#       sm70_reshape_and_cache_int8_pth（8µs）；P17 trace 单路 13.9 次/步合计 ~0.27ms/步。
+# 做法: 扩展新增 skinny_gguf_qsa_prep_int8_sm70：每 (token, head) 一个 32 线程块（HQ 个 q 头块 + 1 个 k/v 块），
+#       一次完成 GemmaRMSNorm + MRoPE（interleaved [11,11,10] 行选择，兼容 [T]/[3,T] positions，同位置行时向量化 cos/sin）
+#       + NeoX 部分旋转（rot=64）
+#       + value 直写；K/V 在 fp16 舍入边界后按与 sm70_reshape_and_cache_int8_pth 相同算术（sanitize→amax→scale/127→
+#       cvt.rni.s32.f32 clamp[-127,127]）写 int8 cache 与 per-token-head scale。
+#       Qwen4ExpQSAAttention.__init__ 置 _sm70_qsa_prep_int8（INT8 cache、D=256、local kv_heads=1、fp16、输出门控、
+#       旋转参数匹配时）；forward 在 decode 图编译/小批 eager 时像 _sm70_qsa_prep 一样把 raw qkv 交给 opaque op；
+#       _run_qsa 调扩展写 prepared query + cache（替代 do_kv_cache_update），gate 仍按 raw qkv strided 读取。
+# 效果: 单测 test-qsa-prep-int8.py PASS（1D/2D MRoPE equal/distinct、fp16/fp32 cos_sin、int64/int32 slot；
+#       q 最多 1 half-ulp FMA 差，int8 K/V 与 scale 逐位一致；独立对拍引擎 _C::qsa_prep_sm70_out，q 逐位一致，
+#       int8 反量化相对误差 ~0.39%）。lab trace（1×8K M=5，单路）：新内核 13.7 次/步 0.145ms/步，旧 Triton 4 核
+#       + sm70_reshape_and_cache_int8_pth 0.268ms/步（−0.12ms/步）；KV 池 289,738 不变；chat 正常。
+#       未纳入推荐链（推荐链仍为 v15g + 05 06 07 08 10 12 13 15）。
+# 风险: 中。数值与舍入边界以 test-qsa-prep-int8.py 对拍；扩展缺失或形状/配置不匹配时
+#       _sm70_qsa_prep_int8=False，自动回退原 Triton+writer 路径。
+# CHECK: vllm/models/qwen4_exp/nvidia/qsa.py::_sm70_qsa_prep_int8
+# CHECK: vllm/models/qwen4_exp/nvidia/qsa.py::_SKINNY_QSA_PREP_OP
+--- a/vllm/models/qwen4_exp/nvidia/qsa.py
++++ b/vllm/models/qwen4_exp/nvidia/qsa.py
+@@ -77,6 +77,39 @@
+ 
+ logger = init_logger(__name__)
+ 
++# qwen4-sm70 patch 17: fused INT8 QSA prep (GemmaRMSNorm + MRoPE + int8 cache).
++_SKINNY_QSA_PREP_OP = None
++
++
++def _skinny_qsa_prep_load_ext() -> None:
++    global _SKINNY_QSA_PREP_OP
++    try:
++        _SKINNY_QSA_PREP_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_qsa_prep_int8_sm70
++        )
++        return
++    except AttributeError:
++        pass
++    import glob
++
++    ext_dir = os.environ.get("GGUF_SKINNY_EXT_DIR", "")
++    if not ext_dir:
++        return
++    for path in sorted(glob.glob(os.path.join(ext_dir, "gguf_skinny_sm70*.so"))):
++        try:
++            torch.ops.load_library(path)
++        except Exception:
++            pass
++    try:
++        _SKINNY_QSA_PREP_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_qsa_prep_int8_sm70
++        )
++    except AttributeError:
++        _SKINNY_QSA_PREP_OP = None
++
++
++_skinny_qsa_prep_load_ext()
++
+ # Target-model QSA host histories in layer order (prefill staging prefetch).
+ _TARGET_HOST_KV: list = []
+ # Prefix staging prefetch: side stream, per-buffer "free" events (after the
+@@ -1207,6 +1240,28 @@
+             and model_config.dtype == torch.float16
+             and self.attn_output_gate
+         )
++        mrope_section = getattr(self.rotary_emb, "mrope_section", None)
++        self._sm70_qsa_prep_int8 = bool(
++            _SKINNY_QSA_PREP_OP is not None
++            and not self.host_kv_enabled
++            and getattr(self.rotary_emb, "is_neox_style", False)
++            and self.head_dim == 256
++            and self.num_heads <= 16
++            and self.num_kv_heads == 1
++            and cache_config.cache_dtype in ("int8", "int8_per_token_head")
++            and model_config.dtype == torch.float16
++            and self.attn_output_gate
++            and getattr(self.rotary_emb, "rotary_dim", None) == 64
++            and getattr(self.rotary_emb, "cos_sin_cache", None) is not None
++            and self.rotary_emb.cos_sin_cache.size(-1) == 64
++            and (
++                mrope_section is None
++                or (
++                    tuple(mrope_section) == (11, 11, 10)
++                    and getattr(self.rotary_emb, "mrope_interleaved", False)
++                )
++            )
++        )
+         self._sm70_qsa_host_prep = bool(
+             vllm_config.kernel_config.sm70_qsa_prep
+             and self.host_kv_enabled
+@@ -2814,6 +2869,49 @@
+                         main_metadata.slot_mapping[:num_tokens],
+                     )
+                     self._host_kv_write_deferred = False
++        elif (
++            not fused_dense_prep_done
++            and query.dim() == 2
++            and self._sm70_qsa_prep_int8
++            and _SKINNY_QSA_PREP_OP is not None
++        ):
++            # qwen4-sm70 patch 17: raw qkv rows -> normalized/rotated query +
++            # INT8 per-token-head cache write (one launch, MRoPE aware).
++            (
++                key_cache,
++                value_cache,
++                k_scale_cache,
++                v_scale_cache,
++            ) = self.impl._get_pth_views(self.kv_cache)
++            prepared = query.new_empty((num_tokens, self.num_heads, self.head_dim))
++            pos = positions[..., :num_tokens]
++            mrope_sec = getattr(self.rotary_emb, "mrope_section", None)
++            if (
++                pos.dim() == 2
++                and getattr(self.rotary_emb, "mrope_interleaved", False)
++                and mrope_sec is not None
++                and len(mrope_sec) == 3
++            ):
++                mrope_h, mrope_w = int(mrope_sec[1]), int(mrope_sec[2])
++            else:
++                mrope_h = mrope_w = 0
++            _SKINNY_QSA_PREP_OP(
++                query[:num_tokens],
++                pos,
++                self.rotary_emb.cos_sin_cache,
++                self.q_norm.weight,
++                self.k_norm.weight,
++                self.q_norm.variance_epsilon,
++                prepared,
++                key_cache,
++                value_cache,
++                k_scale_cache,
++                v_scale_cache,
++                main_metadata.slot_mapping,
++                mrope_h,
++                mrope_w,
++            )
++            query = key = value = prepared
+         elif not fused_dense_prep_done and query.dim() == 2:
+             # SM70 prep: raw qkv rows -> normalized/rotated query + cache write.
+             key_cache, value_cache = self.kv_cache.unbind(1)
+@@ -2918,12 +3016,21 @@
+         fused_hcx_output = False
+         prepare_row_prefill = False
+         use_host_prep = self._sm70_qsa_host_prep and _sm70_qsa_host_prep_ready()
+-        if (self._sm70_qsa_prep or use_host_prep) and (
++        int8_prep_wanted = bool(
++            self._sm70_qsa_prep_int8
++            and (
++                is_sm70_decode_graph_compiling()
++                or (not torch.compiler.is_compiling() and num_tokens <= 64)
++            )
++        )
++        if (
++            self._sm70_qsa_prep or use_host_prep or int8_prep_wanted
++        ) and (
+             is_sm70_decode_graph_compiling()
+             or (
+                 not torch.compiler.is_compiling()
+                 and num_tokens <= 64
+-                and (self._text_only or positions.dim() == 1)
++                and (self._text_only or positions.dim() == 1 or int8_prep_wanted)
+             )
+         ):
+             # Raw rows go to the attention op, which normalizes, rotates and

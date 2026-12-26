@@ -1,0 +1,20 @@
+# 06 · 给 IQ3_XXS 专家的小批量向量内核补形状（实验性）
+# 做法: _LATTICE_GROUPED_VECTOR_BANDS 加入 (18, 2048, 256, 256): 路由行 1..128（top-8 下即解码 ≤16 个 token）。
+# 效果: 仅解码、仅 gate/up 是 IQ3_XXS 的那些层。走 gguf_lattice_grouped_vec_sm70_out 代替通用分组 GEMM。
+# 依据: 内核按 n/16 × experts 起线程块（gguf_lattice_decode_sm70.cu:68），只要求 K%group==0、N%32==0。
+# 风险: 中。厂商注明「未量过的形状不外推」；该形状下可能比分组 GEMM 更慢。没有专门的日志，只能靠解码速度对比。
+# CHECK: vllm/model_executor/kernels/gguf.py::_LATTICE_GROUPED_VECTOR_BANDS[(18, 2048, 256, 256)]
+--- a/vllm/model_executor/kernels/gguf.py
++++ b/vllm/model_executor/kernels/gguf.py
+@@ -253,6 +253,11 @@
+         (512, ((1, 128), (512, 512))),
+     )
+ }
++# qwen4-sm70 patch 06 (unmeasured): Qwen4-35B TP2 IQ3_XXS gate/up banks,
++# K=2048, N=256 per rank, 256 experts. Routed rows 1..128 = decode batches
++# of at most 16 tokens at top-8. The kernel itself is shape generic
++# (grid n/16 x experts, K % group == 0, N % 32 == 0).
++_LATTICE_GROUPED_VECTOR_BANDS[(18, 2048, 256, 256)] = ((1, 128),)
+ 
+ 
+ def lattice_grouped_capabilities(

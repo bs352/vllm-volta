@@ -1,0 +1,47 @@
+# 05 · 专家层小批量路由放开到 256 专家 / hidden 2048
+# 做法: GGUFTurboMindMoEMethod.small_routing 与 Sm70SmallRoutingCapability 放行 (2048, 256)；_small_unroute 的 h 同步放开。
+# 效果: 仅解码（token 数 ≤32）。用两个 Triton 内核代替 sort + searchsorted + gather + argsort + gather，每层少 3–5 个小内核。
+# 依据: 路由内核按 H 和专家数参数化（sm70_small_routing.py:40-100），没有写死 2560/512。
+# 风险: 低到中。排序稳定性由内核内的「前序计数」保证；输出顺序与原路径可能不同，FP32 求和顺序由 _unroute_weighted_sum 刻意对齐。
+# 验证: 日志出现 SM70 fused expert alignment/gather enabled for M=1.
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::self.num_experts == 256
+# CHECK: vllm/model_executor/layers/fused_moe/sm70_small_routing.py::((2560, 512), (2048, 256))
+# CHECK: vllm/model_executor/layers/fused_moe/sm70_small_routing.py::and h in (2560, 2048)
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -1011,6 +1011,12 @@
+             and self.params_dtype == torch.float16
+             and self.num_experts == 512
+             and self.hidden_size == 2560
++            and layer.ep_size == 1
++        ) or bool(  # qwen4-sm70 patch 05: also Qwen4-35B under TP2
++            self.native_enabled
++            and self.params_dtype == torch.float16
++            and self.num_experts == 256
++            and self.hidden_size == 2048
+             and layer.ep_size == 1
+         )
+         gate, up = banks["w1"], banks["w3"]
+--- a/vllm/model_executor/layers/fused_moe/sm70_small_routing.py
++++ b/vllm/model_executor/layers/fused_moe/sm70_small_routing.py
+@@ -30,7 +30,10 @@
+             return "invalid_route_geometry"
+         if not self.min_m <= x.shape[0] <= self.max_m:
+             return "outside_small_batch_band"
+-        if x.shape[1] != 2560 or experts != 512 or not 1 <= ids.shape[1] <= 16:
++        # qwen4-sm70 patch 05: admit Qwen4-35B (hidden 2048, 256 experts) too.
++        if (x.shape[1], experts) not in ((2560, 512), (2048, 256)) or (
++            not 1 <= ids.shape[1] <= 16
++        ):
+             return "unmeasured_expert_geometry"
+         if not x.is_contiguous() or not ids.is_contiguous() or x.device != ids.device:
+             return "requires_contiguous_colocated_routes"
+@@ -211,7 +214,7 @@
+         and current_platform.is_device_capability(70)
+         and down.dtype == torch.float16
+         and 1 <= m <= 32
+-        and h == 2560
++        and h in (2560, 2048)  # qwen4-sm70 patch 05
+         and 1 <= top_k <= 16
+         and down.is_contiguous()
+         and inverse.is_contiguous()

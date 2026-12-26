@@ -1,0 +1,142 @@
+# 13 · Q6_K lm_head M=5 GEMV + M=1/5 fused top1（skinny 扩展）
+# 前置: ext/ v0.13.0+（含 skinny_gguf_q6k_gemv_sm70 / skinny_gguf_q6k_top1_sm70）。
+# 背景: lm_head output.weight 为 Q6_K（local N=124160，K=2048，1680 B/row）。目标验证 M=5 走 ggml MMQ
+#       mul_mat_q6_K（约 808µs）；草稿 M=1 走 mul_mat_vec_q（约 287µs）+ reduce_kernel + top1 归约。
+# 做法: _fused_mul_mat_gguf 对 Q6_K、M=5、K=2048、x fp16 连续、raw uint8 [N,1680] 直接调 skinny GEMV
+#       （实测 689µs，1.17×）；GGUFLMHeadMethod 暴露 maybe_get_sm70_lm_head_top1，在并行 LM head 无既有
+#       SM70 状态时对 M=1/5 调 skinny top1（单内核出 logits+block max，第二内核出全局 argmax，含 padding
+#       屏蔽；M=1 320µs vs ggml+torch.max 335µs；M=5 702µs vs ggml+max 861µs，替代目标验证的
+#       mul_mat_q6_K + torch max）。M≠1/5 或条件不符回退原路径。
+# 风险: 中。GPU 数值对齐 ggml（M=5 max diff 0.25 为 fp16 舍入；argmax PASS）；可进 CUDA graph
+#       （无 host 同步，分配均为空 tensor）。仅 M=5/M=1 小窗口启用，其余形状保持原实现。
+# CHECK: vllm/model_executor/layers/quantization/gguf.py::maybe_get_sm70_lm_head_top1
+# CHECK: vllm/model_executor/layers/vocab_parallel_embedding.py::hook = getattr(quant_method, "maybe_get_sm70_lm_head_top1", None)
+--- a/vllm/model_executor/layers/quantization/gguf.py
++++ b/vllm/model_executor/layers/quantization/gguf.py
+@@ -60,8 +60,43 @@
+ from vllm.utils.torch_utils import direct_register_custom_op
+ 
+ logger = init_logger(__name__)
++
++
++# qwen4-sm70 patch 13: skinny Q6_K LM-head GEMV (M=5) + fused M=1 top1.
++_SKINNY_Q6K_GEMV_OP = None
++_SKINNY_Q6K_TOP1_OP = None
++
++
++def _skinny_q6k_load_ext() -> None:
++    global _SKINNY_Q6K_GEMV_OP, _SKINNY_Q6K_TOP1_OP
++    try:
++        _SKINNY_Q6K_GEMV_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_q6k_gemv_sm70
++        _SKINNY_Q6K_TOP1_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_q6k_top1_sm70
++        return
++    except AttributeError:
++        pass
++    import glob
++    import os
++
++    ext_dir = os.environ.get("GGUF_SKINNY_EXT_DIR", "")
++    if not ext_dir:
++        return
++    for path in sorted(glob.glob(os.path.join(ext_dir, "gguf_skinny_sm70*.so"))):
++        try:
++            torch.ops.load_library(path)
++        except Exception:
++            pass
++    try:
++        _SKINNY_Q6K_GEMV_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_q6k_gemv_sm70
++        _SKINNY_Q6K_TOP1_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_q6k_top1_sm70
++    except AttributeError:
++        _SKINNY_Q6K_GEMV_OP = None
++        _SKINNY_Q6K_TOP1_OP = None
+ 
+ 
++_skinny_q6k_load_ext()
++
++
+ class GGUFConfig(QuantizationConfig):
+     """Config class for GGUF."""
+ 
+@@ -250,6 +285,22 @@
+     # so input to logits generator is empty which causes invalid parameter
+     if x.shape[0] == 0:
+         return torch.empty(x.shape[0], qweight.shape[0], dtype=x.dtype, device=x.device)
++    if (
++        _SKINNY_Q6K_GEMV_OP is not None
++        and qweight_type == int(WeightType.Q6_K)
++        and x.dim() == 2
++        and x.shape[0] == 5
++        and x.shape[1] == 2048
++        and x.dtype == torch.float16
++        and x.is_cuda
++        and x.is_contiguous()
++        and qweight.dtype == torch.uint8
++        and qweight.dim() == 2
++        and qweight.shape[1] == 1680
++        and qweight.is_contiguous()
++        and qweight.is_cuda
++    ):
++        return _SKINNY_Q6K_GEMV_OP(x, qweight)
+     # there is no need to call any kernel for fp16/bf16
+     if qweight_type in UNQUANTIZED_TYPES:
+         return x @ qweight.T
+@@ -1475,6 +1526,40 @@
+             )
+             return output if bias is None else output + bias
+         return super().apply(layer, x, bias)
++
++    def maybe_get_sm70_lm_head_top1(
++        self,
++        layer: torch.nn.Module,
++        hidden_states: torch.Tensor,
++        bias: torch.Tensor | None = None,
++    ) -> tuple[torch.Tensor, torch.Tensor] | None:
++        if _SKINNY_Q6K_TOP1_OP is None or bias is not None:
++            return None
++        x = hidden_states
++        raw = getattr(layer, "qweight", None)
++        shard = getattr(layer, "shard_indices", None)
++        if (
++            shard is None
++            or x.dim() != 2
++            or x.shape[0] not in (1, 5)
++            or x.shape[1] != 2048
++            or x.dtype != torch.float16
++            or not x.is_cuda
++            or not x.is_contiguous()
++            or raw is None
++            or raw.dtype != torch.uint8
++            or raw.dim() != 2
++            or raw.shape[1] != 1680
++            or raw.device != x.device
++            or not raw.is_contiguous()
++        ):
++            return None
++        valid_rows = raw.shape[0] - int(shard.num_org_vocab_padding)
++        if valid_rows <= 0:
++            return None
++        return _SKINNY_Q6K_TOP1_OP(
++            x, raw, int(shard.org_vocab_start_index), valid_rows
++        )
+ 
+ 
+ class GGUFUninitializedParameter(UninitializedParameter):
+--- a/vllm/model_executor/layers/vocab_parallel_embedding.py
++++ b/vllm/model_executor/layers/vocab_parallel_embedding.py
+@@ -87,9 +87,13 @@
+ 
+ def _maybe_sm70_lm_head_top1(layer, x, bias=None):
+     state = _prepared_sm70_lm_head_state(layer)
+-    if state is None:
+-        return None
+-    return lm_head_provider._maybe_sm70_lm_head_top1(state, x, bias)
++    if state is not None:
++        return lm_head_provider._maybe_sm70_lm_head_top1(state, x, bias)
++    quant_method = getattr(layer, "quant_method", None)
++    hook = getattr(quant_method, "maybe_get_sm70_lm_head_top1", None)
++    if hook is not None:
++        return hook(layer, x, bias)
++    return None
+ 
+ 
+ def _maybe_sm70_dflash2_qpn8_rerank(layer, x, selector_k, bias=None):

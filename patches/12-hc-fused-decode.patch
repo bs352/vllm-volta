@@ -1,0 +1,149 @@
+# 12 · Qwen4 HC 解码投影融合（小 M ≤5：down+SiLU+inject 1 内核，up+gate_mix 1 内核）
+# 前置: ext/ v0.12.0+（含 skinny_gguf_hc_down_silu_inject_sm70 / skinny_gguf_hc_up_gate_mix_sm70）。
+# 背景: 每层 attn_hc/mlp_hc 两次 _project（40 层×2=80 次/轮）；原路径每次 down F.linear(cublasLt+splitKreduce)
+#       + hc_silu + up F.linear(cublasLt+splitKreduce) + hc_gate_mix 约 6–8 个小内核。
+# 做法: GatedResidual._project 在 _project_h2048_fused（预填专用）之后，对 decode 小 M（M≤5：单路 MTP4
+#       验证 M=5；H=2048、HC=4、rank=256、fp16、xn [M,8192]）调用注册的 vllm 自定义算子
+#       qwen4_hc_project_decode_fused（带 fake，可进 decode CUDA graph），内部按 M≤5 走 skinny 扩展内核，
+#       M>5 或扩展缺失回退原 torch 路径。注：2×45K 并发生成时 batch 常为 M=10，实测 M≤10 时 45K 并发
+#       quick 中位 112→103 tok/s（−8%），故收窄到 M≤5；M=6..10 内核保留但默认不启用。
+# 风险: 中。GPU 数值对比 test-hc-fused.py PASS（M=1..10，max 9.8e-4）；trace 确认 hc_down/hc_up 内核
+#       M=5 每轮各 84 次；M=5 pair 26.5µs（原 cutlass+Triton 路径约 30µs+多次发射）。
+# CHECK: vllm/models/qwen4_exp/nvidia/hyperconnection.py::qwen4_hc_project_decode_fused
+--- a/vllm/models/qwen4_exp/nvidia/hyperconnection.py
++++ b/vllm/models/qwen4_exp/nvidia/hyperconnection.py
+@@ -157,6 +157,90 @@
+ )
+ 
+ 
++# qwen4-sm70 patch 12: fused small-M decode HC projection (skinny GGUF ext).
++_SKINNY_HC_DOWN_OP = None
++_SKINNY_HC_UP_OP = None
++
++
++def _skinny_hc_load_ext() -> None:
++    global _SKINNY_HC_DOWN_OP, _SKINNY_HC_UP_OP
++    try:
++        _SKINNY_HC_DOWN_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_hc_down_silu_inject_sm70
++        )
++        _SKINNY_HC_UP_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_hc_up_gate_mix_sm70
++        return
++    except AttributeError:
++        pass
++    import glob
++    import os
++
++    ext_dir = os.environ.get("GGUF_SKINNY_EXT_DIR", "")
++    if not ext_dir:
++        return
++    for path in sorted(glob.glob(os.path.join(ext_dir, "gguf_skinny_sm70*.so"))):
++        try:
++            torch.ops.load_library(path)
++        except Exception:
++            pass
++    try:
++        _SKINNY_HC_DOWN_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_hc_down_silu_inject_sm70
++        )
++        _SKINNY_HC_UP_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_hc_up_gate_mix_sm70
++    except AttributeError:
++        _SKINNY_HC_DOWN_OP = None
++        _SKINNY_HC_UP_OP = None
++
++
++_skinny_hc_load_ext()
++
++
++def _qwen4_hc_project_decode_fused(
++    xn: torch.Tensor,
++    down_w: torch.Tensor,
++    up_w: torch.Tensor,
++    use_combine: bool,
++) -> tuple[torch.Tensor, torch.Tensor]:
++    m = xn.shape[0]
++    if _SKINNY_HC_DOWN_OP is not None and _SKINNY_HC_UP_OP is not None and m <= 5:
++        lora, injection = _SKINNY_HC_DOWN_OP(xn, down_w, use_combine)
++        block = _SKINNY_HC_UP_OP(xn, lora, up_w)
++        return block, injection
++    # Larger batches keep the canonical path (also covers a missing ext).
++    down_out = torch.nn.functional.linear(xn, down_w)
++    if use_combine:
++        lora = down_out[:, :256].contiguous()
++        injection = down_out[:, 256:260].contiguous()
++    else:
++        lora = down_out
++        injection = xn.new_empty((0, 4))
++    lora = hc_silu(lora, 4)
++    gate = torch.nn.functional.linear(lora, up_w)
++    block = hc_gate_mix(xn, gate, 4)
++    return block, injection
++
++
++def _qwen4_hc_project_decode_fused_fake(
++    xn: torch.Tensor,
++    down_w: torch.Tensor,
++    up_w: torch.Tensor,
++    use_combine: bool,
++) -> tuple[torch.Tensor, torch.Tensor]:
++    del down_w, up_w
++    m = xn.shape[0]
++    block = xn.new_empty((m, 2048))
++    injection = xn.new_empty((m, 4)) if use_combine else xn.new_empty((0, 4))
++    return block, injection
++
++
++direct_register_custom_op(
++    op_name="qwen4_hc_project_decode_fused",
++    op_func=_qwen4_hc_project_decode_fused,
++    fake_impl=_qwen4_hc_project_decode_fused_fake,
++)
++
++
+ # ---------------------------------------------------------------------------
+ # Gated-residual variant
+ # ---------------------------------------------------------------------------
+@@ -330,6 +414,43 @@
+         fused_h2048 = self._project_h2048_fused(xn, p2p_allgather=False)
+         if fused_h2048 is not None:
+             return fused_h2048
++        if (
++            _SKINNY_HC_DOWN_OP is not None
++            and self.hidden_size == 2048
++            and self.hc_count == 4
++            and self.lora_rank == 256
++            and xn.ndim == 2
++            and xn.shape[1] == 8192
++            and xn.is_cuda
++            and xn.dtype == torch.float16
++            and xn.is_contiguous()
++        ):
++            down_mod = (
++                self.input_mix_weight_down_block_inject
++                if self.use_combine
++                else self.input_mix_weight_down
++            )
++            down_w = getattr(down_mod, "weight", None)
++            up_w = getattr(self.input_mix_weight_up, "weight", None)
++            expected_down = 272 if self.use_combine else 256
++            if (
++                isinstance(down_w, torch.Tensor)
++                and isinstance(up_w, torch.Tensor)
++                and getattr(down_mod, "bias", None) is None
++                and getattr(self.input_mix_weight_up, "bias", None) is None
++                and down_w.shape == (expected_down, 8192)
++                and down_w.dtype == torch.float16
++                and down_w.is_cuda
++                and down_w.is_contiguous()
++                and up_w.shape == (8192, 256)
++                and up_w.dtype == torch.float16
++                and up_w.is_cuda
++                and up_w.is_contiguous()
++            ):
++                block, injection = torch.ops.vllm.qwen4_hc_project_decode_fused(
++                    xn, down_w, up_w, bool(self.use_combine)
++                )
++                return block, (injection if self.use_combine else None)
+         if self.use_combine:
+             fused_fp16 = maybe_apply_qwen38_sm70_fp16_fused_hc(
+                 self.input_mix_weight_down_block_inject,

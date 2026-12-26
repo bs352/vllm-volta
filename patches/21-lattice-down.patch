@@ -1,0 +1,60 @@
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -37,6 +37,7 @@
+ _SKINNY_GGUF_AFFINE_FUSED_OP = None
+ _SKINNY_GGUF_PREFILL_OP = None
+ _SKINNY_GGUF_LATTICE_OP = None
++_SKINNY_GGUF_LATTICE_DOWN_OP = None
+ _SKINNY_GGUF_ONES: dict = {}
+ _SKINNY_GGUF_PERM: dict = {}
+ 
+@@ -83,13 +84,19 @@
+         _SKINNY_GGUF_PREFILL_OP = None
+     # IQ3_XXS/IQ3_S lattice fused gate+up+silu is optional: an older .so
+     # leaves the canonical mixed-layer path untouched.
+-    global _SKINNY_GGUF_LATTICE_OP
++    global _SKINNY_GGUF_LATTICE_OP, _SKINNY_GGUF_LATTICE_DOWN_OP
+     try:
+         _SKINNY_GGUF_LATTICE_OP = (
+             torch.ops.gguf_skinny_sm70.skinny_gguf_moe_lattice_w13_silu_sm70
+         )
+     except AttributeError:
+         _SKINNY_GGUF_LATTICE_OP = None
++    try:
++        _SKINNY_GGUF_LATTICE_DOWN_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_lattice_down_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_LATTICE_DOWN_OP = None
+ 
+ 
+ _skinny_gguf_load_ext()
+@@ -395,7 +402,27 @@
+         perm, gids, goff, top_k, inter, False, tokens, splitk, True,
+         int(source_type),
+     )
+-    out = down(inter.contiguous(), offsets, sorted_ids)
++    down_src = getattr(down, "source_type", None)
++    down_op = _SKINNY_GGUF_LATTICE_DOWN_OP
++    if (
++        down_op is not None
++        and down_src == 21
++        and getattr(down, "weights", None) is not None
++        and getattr(down, "stats", None) is not None
++        and down.weights.dtype == torch.int32
++        and down.stats.dtype in (torch.int64, torch.uint64)
++        and int(getattr(down, "k", 0)) == n
++        and int(getattr(down, "n", 0)) > 0
++        and int(down.n) % 32 == 0
++        and n % 64 == 0
++        and (n // 16) % 4 == 0
++    ):
++        out = torch.empty(
++            (slots, int(down.n)), dtype=torch.float16, device=x.device
++        )
++        down_op(inter, down.weights, down.stats, gids, goff, out, 4, 21)
++    else:
++        out = down(inter.contiguous(), offsets, sorted_ids)
+     return torch.ops.vllm.sm70_small_expert_unroute(
+         out, inverse, topk_weights
+     )

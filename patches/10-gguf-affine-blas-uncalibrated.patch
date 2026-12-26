@@ -1,0 +1,23 @@
+# 10 · 未标定形状也允许 GGUF affine 稠密预填走 BLAS 路径（dequant 到共享 scratch + cuBLAS）
+# 背景: TurboMindGgufAffineKernel 的 gguf_affine_blas_sm70_out 只用 _AFFINE_BLAS_MIN_M 里标定过的
+#       (bits, group, K, N) 形状；Qwen4 TP2 的 k=2048 / n=256..6144 不在表里，预填全部回落
+#       gguf_affine_gemm_sm70_out（TurboMind 融合 MMA，8K 实测 371ms vs NVFP4 FP16 284ms）。
+# 做法: 未标定形状默认 minimum_m=512；共享 scratch 只占 max(k*n)*2 字节（Qwen4 TP2 ~25MB/卡），
+#       不永久保存 FP16 权重。仅在 M>=512 的预填块走 BLAS，解码/小 M 仍走原 fused MMA。
+# CHECK: vllm/model_executor/kernels/linear/mixed_precision/sm70_gguf.py::_AFFINE_BLAS_MIN_M.get((bits, self.config.group_size, k, n), 512)
+--- a/vllm/model_executor/kernels/linear/mixed_precision/sm70_gguf.py
++++ b/vllm/model_executor/kernels/linear/mixed_precision/sm70_gguf.py
+@@ -197,12 +197,10 @@
+             True,
+         )
+         k, n = self.config.partition_weight_shape
+-        minimum_m = _AFFINE_BLAS_MIN_M.get((bits, self.config.group_size, k, n))
++        minimum_m = _AFFINE_BLAS_MIN_M.get((bits, self.config.group_size, k, n), 512)
+         reason = None
+         if not hasattr(torch.ops._C, "gguf_affine_blas_sm70_out"):
+             reason = "operator_missing:gguf_affine_blas_sm70_out"
+-        elif minimum_m is None:
+-            reason = "local_shape_has_no_prefill_calibration"
+         elif not _bind_affine_blas_workspace(layer, weight, k, n):
+             reason = "prefill_workspace_allocation_failed"
+         self.prefill_capability = GGUFOperatorCapability(

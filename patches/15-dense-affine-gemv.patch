@@ -1,0 +1,164 @@
+# 15 · Q8_0 / Q5_K 稠密投影专用 GEMV（skiny 扩展，M<=5）
+# 前置: ext/ v0.15.0+（含 skinny_gguf_affine_gemv_sm70 / _out_sm70）。
+# 背景: 引擎 trace 中稠密 Q8_0（约 160 次/轮、2.65ms/轮）与 Q5_K（约 66 次/轮、1.70ms/轮）
+#       仍走 TurboMind 通用 affine GEMM（平均 16–22µs/次，有效带宽 ~140GB/s）。已逆向 prepared
+#       affine 权重布局（bits8 N-tile32 [K/8][32][8B]；bits5 [K/8][32][4B]+stats high32），
+#       在扩展中实现单内核 FP32 累加 GEMV：通用版每线程一列 N、16B 向量读 x、K 组跨
+#       blockDim.y 共享归约；M=5 且 Npad>=2048 走 C=2 双列（向量读双列权重、复用 x 转换）；
+#       支持任意 stride 输出直写 mixed projection 切片与 padding 列。
+# 做法: _prepared_gguf_projection 在非 cache/非 blas 的通用 affine 分支前尝试替换；mixed 投影
+#       direct 循环按 projection 逐个走 _out op 直写 strided 目标切片。仅 family0、bits 8/5、
+#       group32、M<=5、K<=2048、M*Npad<=10240（实测赢面区间）启用，其余保持原路径。
+# 风险: 中。数值对齐 gguf_affine_gemm（synthetic 最大误差在 fp16 舍入内）；CUDA graph 安全
+#       （无 host 同步/动态控制流，L2 缓冲）。若扩展未加载或形状不符自动回退原实现。
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind.py::def _skinny_affine_eligible(
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind.py::_SKINNY_AFFINE_OUT_OP(destination, rows, c, s, decoder, group)
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind.py
+@@ -52,8 +52,120 @@
+ from vllm.utils.torch_utils import direct_register_custom_op
+ 
+ _AFFINE_TYPES = AFFINE_GROUP32_TYPES | AFFINE_U2_TYPES | AFFINE_BITPLANE_TYPES
++
++# qwen4-sm70 patch 15: skinny dense affine GEMV (Q8_0/Q5_K, M<=5).
++_SKINNY_AFFINE_OP = None
++_SKINNY_AFFINE_OUT_OP = None
++
++
++def _skinny_affine_load_ext() -> None:
++    global _SKINNY_AFFINE_OP, _SKINNY_AFFINE_OUT_OP
++    try:
++        _SKINNY_AFFINE_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_affine_gemv_sm70
++        _SKINNY_AFFINE_OUT_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_affine_gemv_out_sm70
++        )
++        return
++    except AttributeError:
++        pass
++    import glob
++    import os
++
++    ext_dir = os.environ.get("GGUF_SKINNY_EXT_DIR", "")
++    if not ext_dir:
++        return
++    for path in sorted(glob.glob(os.path.join(ext_dir, "gguf_skinny_sm70*.so"))):
++        try:
++            torch.ops.load_library(path)
++        except Exception:
++            pass
++    try:
++        _SKINNY_AFFINE_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_affine_gemv_sm70
++        _SKINNY_AFFINE_OUT_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_affine_gemv_out_sm70
++        )
++    except AttributeError:
++        _SKINNY_AFFINE_OP = None
++        _SKINNY_AFFINE_OUT_OP = None
++
++
++_skinny_affine_load_ext()
++
++
++def _skinny_affine_eligible(
++    rows: torch.Tensor,
++    codes: torch.Tensor,
++    stats: torch.Tensor,
++    family: int,
++    decoder: int,
++    group: int,
++) -> bool:
++    if (
++        _SKINNY_AFFINE_OUT_OP is None
++        or family != 0
++        or decoder not in (8, 5)
++        or group != 32
++    ):
++        return False
++    if (
++        rows.dtype != torch.float16
++        or not rows.is_cuda
++        or not rows.is_contiguous()
++        or rows.dim() != 2
++        or rows.data_ptr() % 16
++    ):
++        return False
++    m, k = rows.shape
++    if (
++        codes.dtype != torch.int32
++        or codes.dim() != 2
++        or not codes.is_contiguous()
++        or codes.device != rows.device
++        or stats.dim() != 2
++        or not stats.is_contiguous()
++        or stats.device != rows.device
++    ):
++        return False
++    groups, n_pad = stats.shape
++    # Measured wins on M<=5, N*K<=~4M; leave large shapes on the engine path.
++    if (
++        m < 1
++        or m > 5
++        or k != groups * 32
++        or k < 256
++        or k > 2048
++        or n_pad % 32
++        or m * n_pad > 10240
++    ):
++        return False
++    if decoder == 8:
++        return (
++            stats.dtype == torch.int32
++            and codes.numel() * 4 == k * n_pad
++        )
++    return stats.dtype == torch.int64 and codes.numel() * 4 == (k * n_pad) // 2
+ 
+ 
++def _skinny_affine_gemv(
++    rows: torch.Tensor,
++    codes: torch.Tensor,
++    stats: torch.Tensor,
++    family: int,
++    decoder: int,
++    group: int,
++    logical_size: int,
++) -> torch.Tensor | None:
++    if not _skinny_affine_eligible(rows, codes, stats, family, decoder, group):
++        return None
++    if logical_size <= 0 or logical_size > int(stats.shape[1]):
++        return None
++    out = torch.empty(
++        (rows.shape[0], logical_size), dtype=rows.dtype, device=rows.device
++    )
++    _SKINNY_AFFINE_OUT_OP(out, rows, codes, stats, decoder, group)
++    return out
++
++
+ def _supports_band(rows: int, bands: list[int]) -> bool:
+     return any(
+         rows >= bands[i] and (bands[i + 1] < 0 or rows <= bands[i + 1])
+@@ -121,6 +233,12 @@
+         return out.reshape(*x.shape[:-1], logical_size)
+     if cache is not None and _supports_band(rows.shape[0], cache_bands):
+         return torch.mm(rows, cache.T).reshape(*x.shape[:-1], logical_size)
++    if family == 0 and not _supports_band(rows.shape[0], blas_bands):
++        gemv = _skinny_affine_gemv(
++            rows, codes, stats, family, decoder, group_size, logical_size
++        )
++        if gemv is not None:
++            return gemv.reshape(*x.shape[:-1], logical_size)
+     output = torch.empty((rows.shape[0], output_size), dtype=x.dtype, device=x.device)
+     if _supports_band(rows.shape[0], blas_bands):
+         # The already prepared shared scratch is internal to this op. Passing
+@@ -262,7 +380,11 @@
+     for c, s, spec in zip(codes, stats, specs):
+         family, decoder, group, k_ld, q_ld, output_size, logical_size = spec[:7]
+         destination = output[:, offset : offset + logical_size]
+-        if family == 0:
++        if family == 0 and _skinny_affine_eligible(
++            rows, c, s, family, decoder, group
++        ):
++            _SKINNY_AFFINE_OUT_OP(destination, rows, c, s, decoder, group)
++        elif family == 0:
+             torch.ops._C.gguf_affine_gemm_sm70_out(
+                 destination, rows, c, s, decoder, k_ld, q_ld, group
+             )

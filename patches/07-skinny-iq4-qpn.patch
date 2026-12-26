@@ -1,0 +1,541 @@
+# 07 · IQ4_XS 专家走独立 skinny QPN 内核（gate/up 必选，down 可选）
+# 前置: ext/ 编译的 gguf_skinny_sm70 .so 放到 GGUF_SKINNY_EXT_DIR 指向的目录；.so 无 PyInit，本补丁用 torch.ops.load_library 加载。
+# 做法: v3 稳定序融合路由内核（routed/inverse/offsets/sorted_ids/gids/goff 一个内核，全链统一排序位次，E≤256 且槽数≤512）；v4 起 gate+up+silu 融合为 skinny_gguf_moe_qpn_w13_silu_sm70（双 bank 一个内核，同槽位契约，x_slot_major 由分支决定）；槽数>512 或 >256 专家回落 torch 胶水，prefill 也走 w13（x_slot_major=False + perm=argsort）。v9 起大预填充（>512 槽）走独立 QPN 预填 macro-kernel（skinny_gguf_moe_qpn_prefill_sm70：hist/scan/scatter 路由 + BM=64 w13_swiglu + BM=64 Q4_K affine down + topk reduce，无 torch 胶水），不可用时回落 torch 胶水 + 解码内核。12-26 增加混合量化守卫：只有该层 gate/up 均为 IQ4_XS（type 23）时才 pack-and-replace down bank（QPN 或 QPN affine），其余层（如 UD-IQ3_XXS 的 IQ3_XXS/IQ3_S/IQ4_XS 混排、MTP 的 Q4_K）保留 canonical bank。
+# 效果: v6（第 3 项）：Q4_K down 也走自家 QPN affine 解码内核（scale/min 双 half2，pack-and-replace）。解码每层 = 路由规划 1 内核 + w13_silu 1 内核 + down 1 次 + unroute 1 次。
+# 风险: 高。canonical 权重被释放，raw/mma/dp4a 分支对这些 bank 触发会崩（g3 配置下未触发）；内核数值正确性以 test-iq4-decode.py + test-iq4-routing.py（含真实路由）双 PASS 为准；route 内核限 E≤256、槽数≤512、K%8==0；w13_silu 限 splitk∈{4,8}、K%64==0、N%32==0。
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::GGUF_SKINNY_EXT_DIR
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::skinny_gguf_moe_qpn_sm70
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::qpn_aff_scales
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::skinny_gguf_moe_qpn_prefill_sm70
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::skinny_down
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -25,6 +25,314 @@
+     small_grouped_vector_capabilities,
+ )
+ from vllm.model_executor.layers.fused_moe.sm70.reduction import weighted_reduce_rows
++
++# qwen4-sm70 patch 07: standalone IQ4_XS skinny QPN extension. Loaded via
++# torch.ops.load_library (the .so has no PyInit); the directory comes from
++# GGUF_SKINNY_EXT_DIR. When absent, everything below degrades to the
++# canonical paths unchanged.
++_SKINNY_GGUF_QPN_OP = None
++_SKINNY_GGUF_ROUTE_OP = None
++_SKINNY_GGUF_W13_OP = None
++_SKINNY_GGUF_AFFINE_OP = None
++_SKINNY_GGUF_AFFINE_FUSED_OP = None
++_SKINNY_GGUF_PREFILL_OP = None
++_SKINNY_GGUF_ONES: dict = {}
++_SKINNY_GGUF_PERM: dict = {}
++
++
++def _skinny_gguf_load_ext() -> None:
++    global _SKINNY_GGUF_QPN_OP, _SKINNY_GGUF_ROUTE_OP, _SKINNY_GGUF_W13_OP
++    global _SKINNY_GGUF_AFFINE_OP, _SKINNY_GGUF_AFFINE_FUSED_OP
++    global _SKINNY_GGUF_PREFILL_OP
++    import glob
++    import os
++
++    ext_dir = os.environ.get("GGUF_SKINNY_EXT_DIR", "")
++    if not ext_dir:
++        return
++    for path in sorted(glob.glob(os.path.join(ext_dir, "gguf_skinny_sm70*.so"))):
++        torch.ops.load_library(path)
++    try:
++        _SKINNY_GGUF_QPN_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_moe_qpn_sm70
++        _SKINNY_GGUF_ROUTE_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_route_stable_sm70
++        )
++        _SKINNY_GGUF_W13_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_qpn_w13_silu_sm70
++        )
++        _SKINNY_GGUF_AFFINE_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_qpn_affine_sm70
++        )
++        _SKINNY_GGUF_AFFINE_FUSED_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_qpn_affine_fused_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_QPN_OP = None
++        _SKINNY_GGUF_ROUTE_OP = None
++        _SKINNY_GGUF_W13_OP = None
++        _SKINNY_GGUF_AFFINE_OP = None
++        _SKINNY_GGUF_AFFINE_FUSED_OP = None
++    # v9 prefill macro-kernel is optional: an older .so without it keeps the
++    # decode ops above and falls back to the torch-glue prefill path.
++    try:
++        _SKINNY_GGUF_PREFILL_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_qpn_prefill_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_PREFILL_OP = None
++
++
++_skinny_gguf_load_ext()
++
++
++def _skinny_gguf_ones(device, n):
++    key = (device, n)
++    t = _SKINNY_GGUF_ONES.get(key)
++    if t is None:
++        t = torch.ones(n, dtype=torch.float32, device=device)
++        _SKINNY_GGUF_ONES[key] = t
++    return t
++
++
++def _skinny_gguf_perm(device, slots):
++    key = (device, slots)
++    t = _SKINNY_GGUF_PERM.get(key)
++    if t is None:
++        t = torch.arange(slots, dtype=torch.int32, device=device)
++        _SKINNY_GGUF_PERM[key] = t
++    return t
++
++
++
++def _skinny_gguf_qpn_admissible(n, k):
++    return _SKINNY_GGUF_QPN_OP is not None and n % 32 == 0 and k % 64 == 0
++
++
++def _skinny_gguf_qpn_pack(codes, byte_pairs=True):
++    # codes: [N, K] uint8 canonical nibbles (one per byte, values < 16) ->
++    # QPN flat codes ([tile N/32][group K/16][lane 32] x 8 B). Scales need
++    # no packing: the kernel reads the canonical stats buffer directly.
++    # v11 byte_pairs=True (IQ4 gate/up): original k-pair bytes in order, so
++    # byte j of a 16-k group is k=2j | k=2j+1; implemented by feeding the
++    # engine qpn_prepack a column-permuted codes matrix (inverse korder).
++    # byte_pairs=False (Q4_K affine down) keeps the original interleaved
++    # prepack expected by dequant8_affine4.
++    from vllm.model_executor.layers.fused_moe.experts.skinny_sm70_moe import (
++        qpn_prepack,
++    )
++
++    n, k = codes.shape
++    if byte_pairs:
++        perm = torch.tensor(
++            [0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15],
++            device=codes.device,
++        )
++        cg = torch.arange(k // 16, device=codes.device) * 16
++        idx = (cg.view(-1, 1) + perm.view(1, -1)).reshape(-1)
++        codes = codes[:, idx].contiguous()
++    packed = codes[:, 0::2] | (codes[:, 1::2] << 4)
++    qc, _ = qpn_prepack(
++        packed,
++        torch.zeros((n, k // 16), dtype=torch.uint8, device=codes.device),
++        16,
++    )
++    return qc
++
++def _skinny_gguf_affine_pack(codes, scales, mins):
++    # codes [N, K] uint8 nibbles (0..15), scales/mins [N, K/32] fp16 ->
++    # (QPN codes, [K/32, N] int32 stats with low half = scale, high = min).
++    qpn = _skinny_gguf_qpn_pack(codes, byte_pairs=False)
++    scmn = torch.stack(
++        [scales.t().contiguous(), mins.t().contiguous()], dim=-1
++    ).contiguous()
++    return qpn, scmn.view(torch.int32)
++
++def _skinny_gguf_moe_forward(x, ids, topk_weights, gate, up, down, experts):
++    # M2 v3 apply(): ONE stable fused route kernel (routed rows + inverse +
++    # full offsets + compact gids/goff in the same stable order) replaces
++    # planner + triton route + index_put. The QPN kernel keeps its contract:
++    # perm[s] is the original slot of sorted row s (here the identity), so
++    # with x_slot_major=True it reads routed row s and writes sorted row s.
++    # Every tensor has static shapes (CUDA-graph safe).
++    op = _SKINNY_GGUF_QPN_OP
++    w13 = _SKINNY_GGUF_W13_OP
++    aff = _SKINNY_GGUF_AFFINE_OP
++    tokens, top_k = ids.shape
++    slots = tokens * top_k
++    dev = x.device
++    gs = _skinny_gguf_ones(dev, experts)
++    if (
++        _SKINNY_GGUF_ROUTE_OP is not None
++        and w13 is not None
++        and experts <= 256
++        and slots <= 512
++    ):
++        # v5: planner-only stable route (no row gather). w13 reads the
++        # original x (x_slot_major=False) and writes sorted order directly
++        # (out_sorted=True), like the engine's NVFP4 planner + w13_silu.
++        perm, inverse, offsets, sorted_ids, gids32, goff32 = (
++            _SKINNY_GGUF_ROUTE_OP(ids, experts)
++        )
++        inter = torch.empty((slots, gate.n), dtype=torch.float16, device=dev)
++        # v7: 512-thread SPLITK=16 with prefetch when K admits it (model K=2048)
++        w13k = 16 if (x.shape[1] // 16) % 16 == 0 else 8
++        afff = (
++            _SKINNY_GGUF_AFFINE_FUSED_OP
++            if getattr(down, "qpn_aff_scales", None) is not None
++            else None
++        )
++        out_f = (
++            torch.empty((tokens, down.n), dtype=torch.float16, device=dev)
++            if afff is not None
++            else None
++        )
++        w13(
++            x.contiguous(), gate.qpn_codes, gate.qpn_scales,
++            up.qpn_codes, up.qpn_scales,
++            perm, gids32, goff32, top_k, inter, False, tokens, w13k, True,
++            out_f,
++        )
++        hidden = inter
++        if afff is not None:
++            # v8: fused affine down + weighted unroute (1CatRT-style: direct
++            # token-major output, no y_slots / unroute kernel).
++            afff(
++                hidden.contiguous(), down.qpn_codes, down.qpn_aff_scales,
++                perm, gids32, goff32, top_k, topk_weights, out_f, tokens, 4,
++            )
++            return out_f
++        if getattr(down, "qpn_aff_scales", None) is not None:
++            # Q4_K / affine family packed: own QPN affine decode kernel.
++            out = torch.empty((slots, down.n), dtype=torch.float16, device=dev)
++            aff(
++                hidden.contiguous(), down.qpn_codes, down.qpn_aff_scales,
++                _skinny_gguf_perm(dev, slots), gids32, goff32, top_k, out,
++                True, tokens, 4,
++            )
++        elif getattr(down, "qpn_codes", None) is not None:
++            out = torch.empty((slots, down.n), dtype=torch.float16, device=dev)
++            op(
++                hidden.contiguous(), down.qpn_codes, down.qpn_scales, gs,
++                _skinny_gguf_perm(dev, slots), gids32, goff32, top_k, out,
++                True, tokens, 4, 1, 4,
++            )
++        else:
++            # Canonical (AFFINE-family) down: hidden is in sorted order.
++            out = down(hidden.contiguous(), offsets, sorted_ids)
++        # One kernel: scatter sorted rows back to token order + weighted sum.
++        return torch.ops.vllm.sm70_small_expert_unroute(
++            out, inverse, topk_weights
++        )
++    # Prefill: fused QPN macro-kernel (hist/scan/scatter route -> BM=64
++    # w13+SiLU -> BM=64 affine down -> weighted topk reduce). Every weight
++    # tile is loaded once per up to 64 rows of an expert instead of once per
++    # slot, and no torch routing glue runs.
++    if (
++        _SKINNY_GGUF_PREFILL_OP is not None
++        and x.dtype == torch.float16
++        and getattr(gate, "qpn_codes", None) is not None
++        and getattr(gate, "qpn_scales", None) is not None
++        and getattr(up, "qpn_codes", None) is not None
++        and getattr(up, "qpn_scales", None) is not None
++        and getattr(down, "qpn_codes", None) is not None
++        and getattr(down, "qpn_aff_scales", None) is not None
++        and experts <= 1024
++        and top_k <= 16
++    ):
++        out = torch.empty((tokens, down.n), dtype=torch.float16, device=dev)
++        ids32 = (
++            ids
++            if ids.dtype == torch.int32 and ids.is_contiguous()
++            else ids.to(torch.int32).contiguous()
++        )
++        wt32 = (
++            topk_weights
++            if topk_weights.dtype == torch.float32
++            and topk_weights.is_contiguous()
++            else topk_weights.to(torch.float32).contiguous()
++        )
++        _SKINNY_GGUF_PREFILL_OP(
++            out,
++            x.contiguous(),
++            ids32,
++            wt32,
++            gate.qpn_codes,
++            gate.qpn_scales,
++            up.qpn_codes,
++            up.qpn_scales,
++            down.qpn_codes,
++            down.qpn_aff_scales,
++            experts,
++        )
++        return out
++    # Prefill fallback (mixed/canonical layers or missing new op): torch-glue
++    # route in the QPN kernel's original contract (perm[s] = original slot of
++    # sorted row s, gate/up read the original x with x_slot_major=False).
++    flat = ids.reshape(-1).to(torch.int64)
++    order = torch.argsort(flat, stable=True)
++    sorted_e = flat[order]
++    new_group = torch.ones(slots, dtype=torch.bool, device=dev)
++    new_group[1:] = sorted_e[1:] != sorted_e[:-1]
++    gidx = torch.cumsum(new_group, 0) - 1
++    goff = torch.full((slots + 1,), slots, dtype=torch.int64, device=dev)
++    goff.scatter_reduce_(
++        0,
++        gidx,
++        torch.arange(slots, dtype=torch.int64, device=dev),
++        reduce="amin",
++    )
++    gids = torch.zeros(experts, dtype=torch.int64, device=dev)
++    gids.scatter_(0, gidx, sorted_e)
++    perm = order.to(torch.int32).contiguous()
++    goff32 = goff.to(torch.int32).contiguous()
++    gids32 = gids.to(torch.int32).contiguous()
++    xc = x.contiguous()
++    inter = torch.empty((slots, gate.n), dtype=torch.float16, device=dev)
++    if w13 is not None:
++        w13(
++            xc, gate.qpn_codes, gate.qpn_scales,
++            up.qpn_codes, up.qpn_scales,
++            perm, gids32, goff32, top_k, inter, False, tokens, 8, False,
++            None,
++        )
++        hidden = inter
++    else:
++        op(
++            xc, gate.qpn_codes, gate.qpn_scales, gs, perm, gids32, goff32,
++            top_k, inter, False, tokens, 8, 1, 4,
++        )
++        up_out = torch.empty_like(inter)
++        op(
++            xc, up.qpn_codes, up.qpn_scales, gs, perm, gids32, goff32,
++            top_k, up_out, False, tokens, 8, 1, 4,
++        )
++        hidden = torch.nn.functional.silu(inter) * up_out
++    if getattr(down, "qpn_aff_scales", None) is not None:
++        out = torch.empty((slots, down.n), dtype=torch.float16, device=dev)
++        aff(
++            hidden.contiguous(), down.qpn_codes, down.qpn_aff_scales,
++            perm, gids32, goff32, top_k, out, True, tokens, 4,
++        )
++        restored = out.view(tokens, top_k, down.n)
++        return weighted_reduce_rows(restored, topk_weights, x.dtype)
++    if getattr(down, "qpn_codes", None) is not None:
++        out = torch.empty((slots, down.n), dtype=torch.float16, device=dev)
++        op(
++            hidden.contiguous(), down.qpn_codes, down.qpn_scales, gs,
++            perm, gids32, goff32, top_k, out, True, tokens, 4, 1, 4,
++        )
++        restored = out.view(tokens, top_k, down.n)
++        return weighted_reduce_rows(restored, topk_weights, x.dtype)
++    routed, offsets, sorted_ids, inverse = torch.ops.vllm.sm70_small_expert_route(
++        x, ids, experts
++    )
++    hs = torch.empty_like(hidden)
++    hs[inverse.long()] = hidden
++    down_out = down(hs, offsets, sorted_ids)
++    return torch.ops.vllm.sm70_small_expert_unroute(down_out, inverse, topk_weights)
++
++# 注：dump 证实 prepare 的 stats 对本布局已是平凡 [K/32, N] 行主序
++# （探针 idx 为恒等），直接 view(uint8) 喂内核，无需任何映射。
+ from vllm.model_executor.layers.fused_moe.sm70_small_routing import (
+     SM70_SMALL_ROUTING,
+ )
+@@ -663,13 +971,34 @@
+             else:
+                 assert isinstance(canonical, AffineGGUFProjection)
+                 self.decoder = canonical.bits
+-                prepared = torch.ops._C.gguf_affine_sm70_prepare(
+-                    codes,
+-                    scales,
+-                    torch.from_numpy(canonical.mins).to(self.device),
+-                    self.decoder,
+-                    self.group,
+-                )
++                if (
++                    _SKINNY_GGUF_AFFINE_OP is not None
++                    and self.source_type == 12
++                    and canonical.bits == 4
++                    and self.n % 32 == 0
++                    and self.k % 64 == 0
++                    and getattr(self, "is_down", False)
++                    and getattr(self, "skinny_down", False)
++                ):
++                    # qwen4-sm70 patch 07 (v6): Q4_K down bank -> own QPN
++                    # affine layout (half2 scale,min per 32-block column).
++                    # Pack-and-replace: the canonical buffers are dropped.
++                    if not hasattr(self, "qpn_aff_pending"):
++                        self.qpn_aff_pending = {}
++                    self.qpn_aff_pending[index] = _skinny_gguf_affine_pack(
++                        codes,
++                        scales,
++                        torch.from_numpy(canonical.mins).to(self.device),
++                    )
++                    prepared = None
++                else:
++                    prepared = torch.ops._C.gguf_affine_sm70_prepare(
++                        codes,
++                        scales,
++                        torch.from_numpy(canonical.mins).to(self.device),
++                        self.decoder,
++                        self.group,
++                    )
+         self.pending[index] = prepared
+ 
+     def _stage(self, index, source, rank, size, axis):
+@@ -782,14 +1111,43 @@
+             scales = scales[..., g0:g1]
+             if mins is not None:
+                 mins = mins[..., g0:g1]
++        # qwen4-sm70 patch 07: pack-and-replace for IQ4_XS (source_type 23)
++        # gate/up/down banks when the standalone skinny ext is loaded and
++        # the per-rank shape is QPN-admissible. The canonical weight buffer
++        # is not kept: apply() routes every batch of these banks through the
++        # skinny op instead (fallbacks raise instead of misreading bytes).
++        if (
++            _SKINNY_GGUF_QPN_OP is not None
++            and mins is None
++            and self.source_type == 23
++            and not hasattr(self, "qpn_pending")
++            and _skinny_gguf_qpn_admissible(codes.shape[-2], codes.shape[-1])
++            and (
++                not getattr(self, "is_down", False)
++                or getattr(self, "skinny_down", False)
++            )
++        ):
++            self.qpn_pending = {}
+         for j, i in enumerate(ids):
+             if mins is None:
+-                self.pending[i] = torch.ops._C.gguf_lut4_sm70_prepare(
++                prepared = torch.ops._C.gguf_lut4_sm70_prepare(
+                     codes[j].contiguous(),
+                     scales[j].contiguous(),
+                     self.decoder,
+                     self.group,
+                 )
++                if getattr(self, "qpn_pending", None) is not None:
++                    # Only the canonical stats are needed (they become the
++                    # skinny kernel's scales). Drop the canonical weight
++                    # here: finalize() runs in process_weights_after_loading,
++                    # after every expert of every layer is loaded, so keeping
++                    # it would hold ~6 GB per rank next to the QPN copy and
++                    # OOM during loading. Weight and stats are separate
++                    # torch::empty allocations in gguf_lut4_sm70_prepare.
++                    self.pending[i] = (None, prepared[1], prepared[2])
++                    self.qpn_pending[i] = _skinny_gguf_qpn_pack(codes[j])
++                else:
++                    self.pending[i] = prepared
+             else:
+                 self.pending[i] = torch.ops._C.gguf_affine_sm70_prepare(
+                     codes[j].contiguous(),
+@@ -815,6 +1173,75 @@
+                 admit_moe_fallback(weights, self.source_type, self.dtype),
+             )
+         else:
++            aff = getattr(self, "qpn_aff_pending", None)
++            if aff is not None:
++                # qwen4-sm70 patch 07 (v6): Q4_K down bank buffers (pack-and-
++                # replace: no canonical weights/stats kept).
++                if set(aff) != set(range(self.experts)):
++                    raise ValueError("Incomplete QPN affine expert bank")
++                self.register_buffer(
++                    "qpn_codes",
++                    torch.stack([aff[i][0] for i in range(self.experts)]),
++                    persistent=False,
++                )
++                self.register_buffer(
++                    "qpn_aff_scales",
++                    torch.stack([aff[i][1] for i in range(self.experts)]),
++                    persistent=False,
++                )
++                self.qpn_aff_pending = None
++                self.capabilities = (
++                    GGUFOperatorCapability(
++                        self.family,
++                        quant_type_name(self.source_type),
++                        "skinny_gguf_moe_qpn_affine_sm70",
++                        True,
++                        reason=None,
++                    ),
++                )
++                self.pending.clear()
++                self.raw_pending.clear()
++                self.down_vector_batches: list[int] = []
++                return
++            qpn = getattr(self, "qpn_pending", None)
++            if qpn is not None:
++                # qwen4-sm70 patch 07: register the QPN codes and keep the
++                # canonical stats as the skinny kernel's scale source (uint8
++                # view, same storage). No canonical weight buffer and no
++                # strided pointers: apply() must take the skinny branch.
++                if set(qpn) != set(range(self.experts)):
++                    raise ValueError("Incomplete QPN expert bank")
++                self.register_buffer(
++                    "qpn_codes",
++                    torch.stack([qpn[i] for i in range(self.experts)]),
++                    persistent=False,
++                )
++                stats = torch.stack(
++                    [self.pending[i][1] for i in range(self.experts)]
++                )
++                self.register_buffer(
++                    "qpn_scales", stats.contiguous().view(torch.uint8),
++                    persistent=False,
++                )
++                self.qpn_pending = None
++                self.capabilities = (
++                    GGUFOperatorCapability(
++                        self.family,
++                        quant_type_name(self.source_type),
++                        "skinny_gguf_moe_qpn_sm70",
++                        True,
++                        reason=None,
++                    ),
++                )
++                # The early return above skips the tail of finalize(): release
++                # the per-expert canonical prepared tensors (otherwise ~5.6 GB
++                # per rank stays reachable from self.pending and the engine
++                # OOMs during weight loading) and restore the attribute the
++                # rest of the class expects on every bank.
++                self.pending.clear()
++                self.raw_pending.clear()
++                self.down_vector_batches: list[int] = []
++                return
+             metadata = prepared[0][2].tolist()
+             if any(p[2].tolist() != metadata for p in prepared[1:]):
+                 raise ValueError("Canonical GGUF expert layouts disagree")
+@@ -971,7 +1398,7 @@
+         if shard_id not in self.weight_types:
+             raise ValueError("Missing GGUF expert type before payload")
+         if shard_id not in self.builders:
+-            self.builders[shard_id] = GGUFExpertBank(
++            bank = GGUFExpertBank(
+                 self.weight_types[shard_id],
+                 self.num_experts,
+                 param.device,
+@@ -981,6 +1408,16 @@
+                 and self.weight_types[shard_id] in (18, 21, 22),
+                 device_transcode=self.device_transcode,
+             )
++            # qwen4-sm70 patch 07: pack-and-replace the down bank only when
++            # this layer's gate/up are the IQ4_XS LUT4 banks that route it
++            # through the skinny kernel. Mixed IQ3 layers keep canonical down.
++            bank.is_down = shard_id == "w2"
++            bank.skinny_down = bool(
++                bank.is_down
++                and self.weight_types.get("w1") == 23
++                and self.weight_types.get("w3") == 23
++            )
++            self.builders[shard_id] = bank
+         self.builders[shard_id].add(
+             expert_id,
+             weight,
+@@ -1260,6 +1697,24 @@
+             ids = ids.clamp_min(0)
+         tokens, top_k = ids.shape
+         small_routing = self.small_routing and layer.expert_map is None
++        if (
++            _SKINNY_GGUF_QPN_OP is not None
++            and layer.expert_map is None
++            and getattr(layer.gguf_expert_banks["w1"], "qpn_codes", None)
++            is not None
++            and getattr(layer.gguf_expert_banks["w3"], "qpn_codes", None)
++            is not None
++        ):
++            # qwen4-sm70 patch 07: IQ4_XS gate/up through the skinny QPN
++            # kernel. Placed before the routing below so the canonical
++            # small-routing kernels are not launched for nothing.
++            return _skinny_gguf_moe_forward(
++                x, ids, topk_weights,
++                layer.gguf_expert_banks["w1"],
++                layer.gguf_expert_banks["w3"],
++                layer.gguf_expert_banks["w2"],
++                self.num_experts,
++            )
+         if small_routing:
+             routed, offsets, sorted_ids, inverse = (
+                 torch.ops.vllm.sm70_small_expert_route(x, topk_ids, self.num_experts)

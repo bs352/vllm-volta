@@ -1,0 +1,38 @@
+sm70-gguf-kernels
+Copyright (c) 2026 sm70-gguf-kernels contributors
+
+This repository is an independent patch and kernel package for running
+Qwen4-35B-A3B GGUF models on NVIDIA V100 (SM70) with 1Cat-vLLM v1.6.1.
+
+Original work in this repository is licensed under the MIT + NO CLAUDE
+License (MITNC-1.0, LicenseRef-MITNC-1.0); see LICENSE. Third-party
+material retains its own copyright notices and license terms:
+
+1. 1Cat-vLLM v1.6.1 / 1CatRT (https://github.com/1CatAI/1CatRT)
+   The patches in patches/ target source files from 1Cat-vLLM v1.6.1.
+   The v1.6.1 source is Apache-2.0 (see LICENSES/Apache-2.0.txt); patch
+   hunks include context from and modifications to that Apache-2.0 code.
+   ext/src/skinny_gguf_qpn_sm70.cu is derived from 1Cat-vLLM v1.6.1
+   csrc/sm70_turbomind/ops/skinny_moe_qpn_sm70.cu and retains its
+   Apache-2.0 header. Files carrying an SPDX Apache-2.0 header in
+   ext/src/ retain Apache-2.0 terms. Upstream main has since moved
+   original 1CatRT code to MITNC-1.0.
+
+2. vLLM project (https://github.com/vllm-project/vllm), Apache-2.0
+   ext/src/skinny_gguf_router_plan_sm70.cuh is adapted from the
+   E256/K8 router/plan kernels and retains Apache-2.0 attribution.
+   See LICENSES/Apache-2.0.txt.
+
+3. dnv2003/v100-skinny (https://github.com/dnv2003/v100-skinny), MIT
+   Vendored kernel portions in ext/src/skinny_gguf_qpn_sm70.cu retain the
+   MIT license in ext/src/LICENSE.v100-skinny.
+
+4. ggml / llama.cpp (https://github.com/ggml-org/llama.cpp), MIT
+   ext/src/lattice_codebooks.h contains IQ lattice lookup tables derived
+   from gguf-py 0.19.0 / ggml-common.h (Copyright (c) 2023-2026 The ggml
+   authors). See LICENSES/MIT-ggml-llama.cpp.txt.
+
+5. TurboMind / LMDeploy (https://github.com/InternLM/lmdeploy)
+   The vendored QPN kernel file notes that its E2M1 decoder derives from
+   the TurboMind dequant8_tm / quantization.h implementation; the
+   original TurboMind license and notices apply to that material.

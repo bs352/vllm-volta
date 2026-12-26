@@ -1,0 +1,243 @@
+# 08 · GGUF 主模型的 MTP 草稿支持（qwen4_exp_mtp 走 GGUF adapter，读 blk.40 nextn 块）
+# 前置: 无（改 gguf_adapters + mtp.py 的 _make_draft_vllm_config）。与 05/06/07 正交。
+# 做法: 自动 MTP 默认打开后 draft 配置的 model_type 被改成 qwen4_exp_mtp，GGUF loader
+#   原本只认 qwen4_exp_text；新增 Qwen4ExpMtpAdapter：只映射 blk.<num_layers>（blk.40）
+#   → mtp.*（量化前缀用 mtp.layers.40.*，权重产出翻译回 mtp.layers.0.* 给
+#   _remap_mtp_weight_name），eh_proj 按 llama.cpp 约定拆成 fc_embedding/fc_hidden 两半，
+#   pre_fc_norm_* 补减 1（GGUF 零中心 norm），其余 blk 张量跳过不读。
+#   _make_draft_vllm_config：GGUF 草稿把 loader 写在外部 config 上的存储标志/跳过层
+#   复制到新解析的 GGUFConfig，并跳过只适用于浮点专家的 MTPQ80Config 包装。
+# 状态: 冒烟原型（2026-12-24 起迭代调试中）
+# CHECK: vllm/model_executor/model_loader/gguf_adapters/qwen4exp.py::Qwen4ExpMtpAdapter
+# CHECK: vllm/model_executor/model_loader/gguf_adapters/__init__.py::qwen4_exp_mtp
+# CHECK: vllm/models/qwen4_exp/nvidia/mtp.py::_make_draft_vllm_config
+# CHECK: vllm/model_executor/model_loader/gguf_loader.py::model_config.runner != "draft"
+diff --git a/vllm/model_executor/model_loader/gguf_adapters/__init__.py b/vllm/model_executor/model_loader/gguf_adapters/__init__.py
+index 0716bd6f..4f317b27 100644
+--- a/vllm/model_executor/model_loader/gguf_adapters/__init__.py
++++ b/vllm/model_executor/model_loader/gguf_adapters/__init__.py
+@@ -15,6 +15,15 @@ def get_gguf_adapter(config, tp_size=1):
+         from .dflash import DFlashAdapter
+ 
+         return DFlashAdapter(text, tp_size=tp_size)
++    if (
++        getattr(config, "model_type", None) == "qwen4_exp_mtp"
++        or config.get_text_config().model_type == "qwen4_exp_mtp"
++    ):
++        from .qwen4exp import Qwen4ExpMtpAdapter
++
++        adapter = Qwen4ExpMtpAdapter(config.get_text_config(), tp_size=tp_size)
++        adapter.language_model_prefix = ""
++        return adapter
+     if config.get_text_config().model_type == "qwen4_exp_text":
+         from .qwen4exp import Qwen4ExpAdapter
+ 
+diff --git a/vllm/model_executor/model_loader/gguf_adapters/qwen4exp.py b/vllm/model_executor/model_loader/gguf_adapters/qwen4exp.py
+index fcada39a..b9c6e075 100644
+--- a/vllm/model_executor/model_loader/gguf_adapters/qwen4exp.py
++++ b/vllm/model_executor/model_loader/gguf_adapters/qwen4exp.py
+@@ -231,3 +231,150 @@ class Qwen4ExpAdapter(Qwen35MoeAdapter):
+             prefix = name.removesuffix(".ngram_embedding.weight")
+             for constant, values in constants.items():
+                 yield f"{prefix}.{constant}", torch.tensor(values, dtype=torch.int64)
++
++
++_MTP_NEXTN = {
++    "nextn.enorm.weight": "mtp.pre_fc_norm_embedding.weight",
++    "nextn.hnorm.weight": "mtp.pre_fc_norm_hidden.weight",
++    "nextn.hc_head_norm.weight": "mtp.hyper_connection_mixer.hc_norm.weight",
++    "nextn.hc_head_down.weight": "mtp.hyper_connection_mixer.input_mix_weight_down.weight",
++    "nextn.hc_head_up.weight": "mtp.hyper_connection_mixer.input_mix_weight_up.weight",
++    "nextn.fc_embedding.weight": "mtp.fc_embedding.weight",
++    "nextn.fc_hidden.weight": "mtp.fc_hidden.weight",
++}
++
++
++class Qwen4ExpMtpAdapter(Qwen4ExpAdapter):
++    """GGUF adapter for the Qwen4Exp MTP draft model (blk.<num_layers> nextn block).
++
++    The draft model is built from the same GGUF file as the target: only the
++    nextn block (llama.cpp blk.40) is consumed and mapped into the checkpoint
++    names that Qwen4ExpMTP.load_weights expects (mtp.* -> model.* via
++    _remap_mtp_weight_name).
++    """
++
++    architecture_label = "Qwen4ExpMTP"
++
++    def __init__(self, config, tp_size=1):
++        super().__init__(config, tp_size=tp_size)
++        self.mtp_block = int(config.num_hidden_layers)
++
++    @staticmethod
++    def is_linear(name):
++        return Qwen4ExpAdapter.is_linear(name) and not name.endswith(
++            ("pre_fc_norm_embedding.weight", "pre_fc_norm_hidden.weight")
++        )
++
++    def restore(self, name, weight):
++        weight = super().restore(name, weight)
++        if name.endswith(
++            ("pre_fc_norm_embedding.weight", "pre_fc_norm_hidden.weight")
++        ):
++            weight = weight - 1
++        return weight
++
++    def expand_shared_inputs(self, tensors):
++        expanded = dict(tensors)
++        for raw, tensor in tensors.items():
++            parts = raw.split(".", 2)
++            if len(parts) != 3 or parts[0] != "blk" or not parts[1].isdigit():
++                continue
++            if int(parts[1]) != self.mtp_block:
++                continue
++            suffix = parts[2]
++            if suffix in ("hc_attn_down_inject.weight", "hc_ffn_down_inject.weight"):
++                branch = suffix.removesuffix("_down_inject.weight")
++                names = (f"{branch}_down", f"{branch}_inject")
++                rows = (self.config.hc_lowrank, self.config.hc_count)
++                columns = self.config.hidden_size * self.config.hc_count
++                if tuple(tensor.shape) != (columns, sum(rows)) or (
++                    tensor.data.ndim != 2 or tensor.data.shape[0] != sum(rows)
++                ):
++                    raise ValueError(f"Invalid merged GGUF projection shape for {raw}")
++                del expanded[raw]
++                start = 0
++                for name, count in zip(names, rows):
++                    key = f"blk.{parts[1]}.{name}.weight"
++                    data = tensor.data[start : start + count]
++                    expanded[key] = tensor._replace(
++                        name=key,
++                        shape=np.array((columns, count), dtype=tensor.shape.dtype),
++                        n_elements=columns * count,
++                        n_bytes=data.nbytes,
++                        data_offset=tensor.data_offset + start * tensor.data.strides[0],
++                        data=data,
++                    )
++                    start += count
++            elif suffix == "nextn.eh_proj.weight":
++                # llama.cpp stores eh_proj = cat([fc_embedding, fc_hidden], dim=1)
++                # (HF [out, 2H] -> GGUF ne0 = 2H input). Split along input blocks.
++                data = tensor.data
++                in_dim = int(tensor.shape[0])
++                out_dim = int(tensor.shape[1])
++                if data.ndim != 2 or in_dim % 2 or out_dim != data.shape[0]:
++                    raise ValueError(f"Invalid GGUF eh_proj shape for {raw}")
++                half_bytes = data.shape[1] // 2
++                if data.shape[1] % 2:
++                    raise ValueError(f"eh_proj row bytes must be even for {raw}")
++                del expanded[raw]
++                for name, col0, off in (
++                    ("nextn.fc_embedding.weight", 0, 0),
++                    ("nextn.fc_hidden.weight", half_bytes, half_bytes),
++                ):
++                    key = f"blk.{parts[1]}.{name}"
++                    chunk = np.ascontiguousarray(data[:, col0 : col0 + half_bytes])
++                    expanded[key] = tensor._replace(
++                        name=key,
++                        shape=np.array(
++                            (in_dim // 2, out_dim), dtype=tensor.shape.dtype
++                        ),
++                        n_elements=(in_dim // 2) * out_dim,
++                        n_bytes=chunk.nbytes,
++                        data_offset=tensor.data_offset + off,
++                        data=chunk,
++                    )
++        return expanded
++
++    def build_name_map(self, tensors):
++        result = {}
++        for name in tensors:
++            parts = name.split(".", 2)
++            if len(parts) == 3 and parts[0] == "blk" and parts[1].isdigit():
++                block, suffix = int(parts[1]), parts[2]
++                if block != self.mtp_block:
++                    continue
++                if suffix in _MTP_NEXTN:
++                    result[name] = _MTP_NEXTN[suffix]
++                    continue
++                if suffix in self.layer_names:
++                    # vLLM builds the draft layer with prefix
++                    # "mtp.layers.<num_hidden_layers>" (quant-config key)
++                    # while its parameter path is "model.layers.0.*".
++                    # build_name_map feeds quant-config metadata; weights()
++                    # translates back to the parameter checkpoint path.
++                    result[name] = (
++                        f"mtp.layers.{self.mtp_block}.{self.layer_names[suffix]}"
++                    )
++                    continue
++                raise ValueError(
++                    f"Unmapped {self.architecture_label} GGUF tensor: {name}"
++                )
++            # Embeddings / lm_head are shared with the target model by the
++            # draft load path; no other global tensor is consumed.
++            continue
++        return result
++
++    def weights(self, tensors, name_map, dtype):
++        # Qwen4ExpMTP.load_weights remaps "mtp.*" -> "model.*" and its
++        # ModuleList stores the draft layer at index 0.
++        quant_prefix = f"mtp.layers.{self.mtp_block}."
++        checkpoint_prefix = "mtp.layers.0."
++        mapped = {
++            raw: (
++                checkpoint_prefix + name[len(quant_prefix) :]
++                if name.startswith(quant_prefix)
++                else name
++            )
++            for raw, name in name_map.items()
++        }
++        yield from super().weights(tensors, mapped, dtype)
+diff --git a/vllm/model_executor/model_loader/gguf_loader.py b/vllm/model_executor/model_loader/gguf_loader.py
+index a6c8ac3d..747898d2 100644
+--- a/vllm/model_executor/model_loader/gguf_loader.py
++++ b/vllm/model_executor/model_loader/gguf_loader.py
+@@ -727,7 +727,9 @@ class GGUFModelLoader(BaseModelLoader):
+                 )
+             finish = self._start_load_sampler()
+             self.load_weights(weight_model, model_config)
+-            if multimodal_weights is not None:
++            if multimodal_weights is not None and model_config.runner != "draft":
++                # Text-only draft models (e.g. Qwen4Exp MTP) have no vision
++                # tower; the target already consumed the tower weights.
+                 loaded = multimodal_weights.load(model)
+                 logger.info("Loaded %d multimodal safetensors weights", len(loaded))
+ 
+diff --git a/vllm/models/qwen4_exp/nvidia/mtp.py b/vllm/models/qwen4_exp/nvidia/mtp.py
+index 7fd3fb96..52b5e22a 100644
+--- a/vllm/models/qwen4_exp/nvidia/mtp.py
++++ b/vllm/models/qwen4_exp/nvidia/mtp.py
+@@ -285,6 +285,22 @@ def _make_draft_vllm_config(
+ 
+     draft_quant_config = get_draft_quant_config(vllm_config)
+ 
++    from vllm.model_executor.layers.quantization.gguf import GGUFConfig
++
++    if isinstance(draft_quant_config, GGUFConfig):
++        # GGUF storage metadata is populated by the GGUF loader on the config
++        # object it was handed; the freshly resolved draft config must mirror
++        # it (native/canonical expert storage, skipped layers, layouts).
++        outer = vllm_config.quant_config
++        if isinstance(outer, GGUFConfig):
++            draft_quant_config.native_expert_storage = outer.native_expert_storage
++            draft_quant_config.canonical_expert_storage = (
++                outer.canonical_expert_storage
++            )
++            draft_quant_config.unquantized_modules = list(outer.unquantized_modules)
++            draft_quant_config.fallback_reasons = dict(outer.fallback_reasons)
++            draft_quant_config.linear_layouts = dict(outer.linear_layouts)
++
+     # inject packed and ignored modules to the quantization config of draft model
+     if draft_quant_config is not None:
+         configure_quant_config(draft_quant_config, Qwen4ExpMTP)
+@@ -367,7 +383,10 @@ def _make_draft_vllm_config(
+                 "Lossless MTP storage requires unquantized FP16, SM70, TP4"
+             )
+         draft_quant_config = MTPLosslessConfig()
+-    if draft_vllm_config.kernel_config.sm70_mtp_q8_0_experts:
++    if (
++        draft_vllm_config.kernel_config.sm70_mtp_q8_0_experts
++        and not isinstance(draft_quant_config, GGUFConfig)
++    ):
+         from .mtp_q8_experts import MTPQ80Config
+ 
+         if (

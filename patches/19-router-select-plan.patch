@@ -1,0 +1,158 @@
+# 19 · 融合 router select_and_plan（E=256/K=8/M<=8）：select+route 两 kernel 合 1
+# 背景: GGUF skinny 解码每 MoE 层现有 `select_e256_k8_m8_kernel<false>`（select）+ `route_stable`
+#       两 kernel；独立微基准 select 3.4µs + route_stable 3.9µs vs 引擎融合 `select_and_plan_e256_k8`
+#       4.18µs（M=5），且 m<=8 时 weights/perm/gids/goff 30/30 逐位一致。
+# 做法: 扩展 v0.18.0 新增 `skinny_gguf_router_e256_k8_plan_sm70`（引擎 select+plan 内核复制并额外写
+#       ids/source，Apache-2.0 标注）；`_sm70_qwen38_router_topk` 在 E256/K8/M<=8 且已设置
+#       GGUF_SKINNY_EXT_DIR 时调它，把 (weights, perm, gids, goff) 暂存到模块级单槽
+#       `_SKINNY_ROUTER_PLAN`；`GGUFTurboMindMoEMethod.apply` 按 `topk_weights` 对象身份配对消费，
+#       仅在 affinity-fused down 可用且形状合法时把 plan 传给 `_skinny_gguf_moe_forward` 跳过
+#       route_stable；否则清槽并用内核写出的真实 ids 走原路径（安全回退）。
+# 预期: 每层少 1 次 kernel 发射/route 写，约 -0.12 ms/步（~0.7% 墙钟）；M>8 或任何条件不符保持原路。
+# 风险: 中。需 lab 验证 chat 输出与 KV 正常；如数值/行为异常可回退 patch19（2 文件）。
+# CHECK: vllm/model_executor/layers/fused_moe/router/fused_topk_router.py::_SKINNY_ROUTER_PLAN
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::_SKINNY_ROUTER_PLAN
+--- a/vllm/model_executor/layers/fused_moe/router/fused_topk_router.py
++++ b/vllm/model_executor/layers/fused_moe/router/fused_topk_router.py
+@@ -19,7 +19,21 @@
+ 
+ logger = init_logger(__name__)
+ 
++_SKINNY_ROUTER_PLAN = None
+ 
++
++def _skinny_router_plan_op():
++    import os
++
++    if not os.environ.get("GGUF_SKINNY_EXT_DIR"):
++        return None
++    try:
++        return torch.ops.gguf_skinny_sm70.skinny_gguf_router_e256_k8_plan_sm70
++    except Exception:
++        return None
++
++
++
+ @triton.jit
+ def _sm70_qwen38_router_topk_kernel(
+     gating_ptr,
+@@ -122,6 +136,40 @@
+ ) -> None:
+     num_tokens, num_experts = gating_output.shape
+     topk = topk_ids.shape[1]
++    plan_op = (
++        _skinny_router_plan_op()
++        if (
++            num_experts == 256
++            and topk == 8
++            and 1 <= num_tokens <= 8
++            and gating_output.dtype == torch.float16
++            and gating_output.is_contiguous()
++            and topk_weights.dtype == torch.float32
++            and topk_weights.is_contiguous()
++            and topk_ids.dtype == torch.int32
++            and topk_ids.is_contiguous()
++            and token_expert_indices.dtype == torch.int32
++            and token_expert_indices.is_contiguous()
++        )
++        else None
++    )
++    if plan_op is not None:
++        global _SKINNY_ROUTER_PLAN
++        slots = num_tokens * 8
++        perm = torch.empty((slots,), dtype=torch.int32, device=gating_output.device)
++        gids = torch.empty((slots,), dtype=torch.int32, device=gating_output.device)
++        goff = torch.empty((slots + 1,), dtype=torch.int32, device=gating_output.device)
++        plan_op(
++            gating_output,
++            topk_weights,
++            topk_ids,
++            token_expert_indices,
++            perm,
++            gids,
++            goff,
++        )
++        _SKINNY_ROUTER_PLAN = (topk_weights, perm, gids, goff)
++        return
+     if (
+         num_experts == 512
+         and topk == 10
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -147,7 +147,7 @@
+     ).contiguous()
+     return qpn, scmn.view(torch.int32)
+ 
+-def _skinny_gguf_moe_forward(x, ids, topk_weights, gate, up, down, experts):
++def _skinny_gguf_moe_forward(x, ids, topk_weights, gate, up, down, experts, plan=None):
+     # M2 v3 apply(): ONE stable fused route kernel (routed rows + inverse +
+     # full offsets + compact gids/goff in the same stable order) replaces
+     # planner + triton route + index_put. The QPN kernel keeps its contract:
+@@ -170,17 +170,22 @@
+         # v5: planner-only stable route (no row gather). w13 reads the
+         # original x (x_slot_major=False) and writes sorted order directly
+         # (out_sorted=True), like the engine's NVFP4 planner + w13_silu.
+-        perm, inverse, offsets, sorted_ids, gids32, goff32 = (
+-            _SKINNY_GGUF_ROUTE_OP(ids, experts)
+-        )
+-        inter = torch.empty((slots, gate.n), dtype=torch.float16, device=dev)
+-        # v7: 512-thread SPLITK=16 with prefetch when K admits it (model K=2048)
+-        w13k = 16 if (x.shape[1] // 16) % 16 == 0 else 8
++        # patch 19: router fused select+plan may pass (perm, gids, goff)
++        # directly when affine-fused down is available; fall back otherwise.
+         afff = (
+             _SKINNY_GGUF_AFFINE_FUSED_OP
+             if getattr(down, "qpn_aff_scales", None) is not None
+             else None
+         )
++        if plan is not None and afff is not None:
++            perm, gids32, goff32 = plan
++        else:
++            perm, inverse, offsets, sorted_ids, gids32, goff32 = (
++                _SKINNY_GGUF_ROUTE_OP(ids, experts)
++            )
++        inter = torch.empty((slots, gate.n), dtype=torch.float16, device=dev)
++        # v7: 512-thread SPLITK=16 with prefetch when K admits it (model K=2048)
++        w13k = 16 if (x.shape[1] // 16) % 16 == 0 else 8
+         out_f = (
+             torch.empty((tokens, down.n), dtype=torch.float16, device=dev)
+             if afff is not None
+@@ -1692,12 +1697,38 @@
+             # qwen4-sm70 patch 07: IQ4_XS gate/up through the skinny QPN
+             # kernel. Placed before the routing below so the canonical
+             # small-routing kernels are not launched for nothing.
++            plan = None
++            try:
++                from vllm.model_executor.layers.fused_moe.router import (
++                    fused_topk_router as _ftr,
++                )
++
++                st = getattr(_ftr, "_SKINNY_ROUTER_PLAN", None)
++                if st is not None and st[0] is topk_weights:
++                    _ftr._SKINNY_ROUTER_PLAN = None
++                    slots = topk_weights.shape[0] * topk_weights.shape[1]
++                    if (
++                        _SKINNY_GGUF_AFFINE_FUSED_OP is not None
++                        and getattr(
++                            layer.gguf_expert_banks["w2"], "qpn_aff_scales", None
++                        )
++                        is not None
++                        and self.num_experts <= 256
++                        and slots <= 512
++                        and st[1].numel() == slots
++                        and st[2].numel() == slots
++                        and st[3].numel() == slots + 1
++                    ):
++                        plan = (st[1], st[2], st[3])
++            except Exception:
++                plan = None
+             return _skinny_gguf_moe_forward(
+                 x, ids, topk_weights,
+                 layer.gguf_expert_banks["w1"],
+                 layer.gguf_expert_banks["w3"],
+                 layer.gguf_expert_banks["w2"],
+                 self.num_experts,
++                plan,
+             )
+         if small_routing:
+             routed, offsets, sorted_ids, inverse = (

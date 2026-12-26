@@ -1,0 +1,206 @@
+# 22 · IQ3 预填 macro-kernel：消除普通 IQ3 层 prefill 的 canonical grouped GEMM
+# 前置: ext v0.20.0（新算子 skinny_gguf_moe_lattice_prefill_sm70 / ..._qpn_down_sm70）。
+# 做法:
+#   1) 新增 `_skinny_gguf_lattice_prefill_forward`：slots>512 时用 BM=64 macro-kernel
+#      融合 gate+up+SiLU（读 canonical lattice bank）、BM=64 down（type 21 读 canonical
+#      lattice；混合层 down type 23 读 QPN 打包 bank + canonical stats），hist/scan/scatter
+#      路由与 topk reduce 复用现有 QPN prefill 内核。
+#   2) `load_expert` 的 `skinny_down` 条件扩展：混合层 gate/up=21 时也把 down=23 做 QPN
+#      pack-and-replace（权重字节数不变，原 canonical LUT4 weight 释放）。
+#   3) `_skinny_gguf_lattice_moe_forward`（decode slots≤512）对 QPN down bank 改走现有
+#      `skinny_gguf_moe_qpn_sm70`（scale_mode=4）；patch21 的 type21 lattice down 保留。
+#   4) apply() 在 decode lattice 分支后接入 prefill 分支；无新算子/旧 .so 时全部回落原路径。
+# 风险: 中。混合层 down type 23 权重被 QPN 打包替换，依赖新算子分支覆盖其 decode+prefill；
+#       单测 test-lattice-prefill.py 已覆盖 gate18/21 + down18/21 + QPN down23 与引擎对拍。
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::skinny_gguf_moe_lattice_prefill_sm70
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind_moe.py::_skinny_gguf_lattice_prefill_forward
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind_moe.py
+@@ -38,6 +38,8 @@
+ _SKINNY_GGUF_PREFILL_OP = None
+ _SKINNY_GGUF_LATTICE_OP = None
+ _SKINNY_GGUF_LATTICE_DOWN_OP = None
++_SKINNY_GGUF_LATTICE_PF_OP = None
++_SKINNY_GGUF_LATTICE_PF_QPN_OP = None
+ _SKINNY_GGUF_ONES: dict = {}
+ _SKINNY_GGUF_PERM: dict = {}
+ 
+@@ -85,6 +87,7 @@
+     # IQ3_XXS/IQ3_S lattice fused gate+up+silu is optional: an older .so
+     # leaves the canonical mixed-layer path untouched.
+     global _SKINNY_GGUF_LATTICE_OP, _SKINNY_GGUF_LATTICE_DOWN_OP
++    global _SKINNY_GGUF_LATTICE_PF_OP, _SKINNY_GGUF_LATTICE_PF_QPN_OP
+     try:
+         _SKINNY_GGUF_LATTICE_OP = (
+             torch.ops.gguf_skinny_sm70.skinny_gguf_moe_lattice_w13_silu_sm70
+@@ -97,6 +100,19 @@
+         )
+     except AttributeError:
+         _SKINNY_GGUF_LATTICE_DOWN_OP = None
++    try:
++        _SKINNY_GGUF_LATTICE_PF_OP = (
++            torch.ops.gguf_skinny_sm70.skinny_gguf_moe_lattice_prefill_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_LATTICE_PF_OP = None
++    try:
++        _SKINNY_GGUF_LATTICE_PF_QPN_OP = (
++            torch.ops.gguf_skinny_sm70.
++            skinny_gguf_moe_lattice_prefill_qpn_down_sm70
++        )
++    except AttributeError:
++        _SKINNY_GGUF_LATTICE_PF_QPN_OP = None
+ 
+ 
+ _skinny_gguf_load_ext()
+@@ -402,6 +418,29 @@
+         perm, gids, goff, top_k, inter, False, tokens, splitk, True,
+         int(source_type),
+     )
++    down_qcodes = getattr(down, "qpn_codes", None)
++    down_qscales = getattr(down, "qpn_scales", None)
++    if (
++        down_qcodes is not None
++        and down_qscales is not None
++        and _SKINNY_GGUF_QPN_OP is not None
++        and int(getattr(down, "k", 0)) == n
++        and int(getattr(down, "n", 0)) > 0
++    ):
++        # Mixed IQ3_S/IQ4_XS layers (gate/up 21, down 23) carry a QPN-packed
++        # down bank; run it through the single-projection QPN kernel.
++        out = torch.empty(
++            (slots, int(down.n)), dtype=torch.float16, device=x.device
++        )
++        gs = _skinny_gguf_ones(x.device, experts)
++        _SKINNY_GGUF_QPN_OP(
++            inter.contiguous(), down_qcodes, down_qscales, gs,
++            _skinny_gguf_perm(x.device, slots), gids, goff, top_k, out,
++            True, tokens, 4, 1, 4,
++        )
++        return torch.ops.vllm.sm70_small_expert_unroute(
++            out, inverse, topk_weights
++        )
+     down_src = getattr(down, "source_type", None)
+     down_op = _SKINNY_GGUF_LATTICE_DOWN_OP
+     if (
+@@ -428,6 +467,84 @@
+     )
+ 
+ 
++def _skinny_gguf_lattice_prefill_forward(
++    x, ids, topk_weights, gate, up, down, experts, source_type
++):
++    # IQ3_XXS/IQ3_S canonical-bank prefill macro kernels: BM=64 tiled fused
++    # gate+up+SiLU and down over canonical weights (mixed-layer IQ4_XS down
++    # uses its QPN-packed bank). Falls back to None when unavailable.
++    tokens, top_k = ids.shape
++    if (
++        tokens <= 0
++        or top_k <= 0
++        or top_k > 16
++        or experts > 1024
++        or x.dtype != torch.float16
++        or getattr(gate, "weights", None) is None
++        or getattr(gate, "stats", None) is None
++        or getattr(up, "weights", None) is None
++        or getattr(up, "stats", None) is None
++    ):
++        return None
++    k = int(gate.k)
++    inter = int(gate.n)
++    n_out = int(down.n)
++    if (
++        k <= 0 or k % 64
++        or inter <= 0 or inter % 64
++        or n_out <= 0 or n_out % 32
++        or int(up.k) != k or int(up.n) != inter
++    ):
++        return None
++    down_src = getattr(down, "source_type", None)
++    down_q = getattr(down, "qpn_codes", None)
++    down_qs = getattr(down, "qpn_scales", None)
++    if down_q is not None and down_qs is not None:
++        if (
++            _SKINNY_GGUF_LATTICE_PF_QPN_OP is None
++            or int(getattr(down, "k", 0)) != inter
++            or int(getattr(down, "n", 0)) != n_out
++        ):
++            return None
++        op = _SKINNY_GGUF_LATTICE_PF_QPN_OP
++    else:
++        if (
++            _SKINNY_GGUF_LATTICE_PF_OP is None
++            or down_src not in (18, 21)
++            or getattr(down, "weights", None) is None
++            or getattr(down, "stats", None) is None
++            or int(getattr(down, "k", 0)) != inter
++            or int(getattr(down, "n", 0)) != n_out
++        ):
++            return None
++        op = _SKINNY_GGUF_LATTICE_PF_OP
++    ids32 = (
++        ids
++        if ids.dtype == torch.int32 and ids.is_contiguous()
++        else ids.to(torch.int32).contiguous()
++    )
++    wt32 = (
++        topk_weights
++        if topk_weights.dtype == torch.float32 and topk_weights.is_contiguous()
++        else topk_weights.to(torch.float32).contiguous()
++    )
++    out = torch.empty((tokens, n_out), dtype=torch.float16, device=x.device)
++    if down_q is not None and down_qs is not None:
++        op(
++            out, x.contiguous(), ids32, wt32,
++            gate.weights, gate.stats, up.weights, up.stats,
++            down_q, down_qs, int(experts), int(source_type),
++        )
++    else:
++        op(
++            out, x.contiguous(), ids32, wt32,
++            gate.weights, gate.stats, up.weights, up.stats,
++            down.weights, down.stats, int(experts), int(source_type),
++            int(down_src),
++        )
++    return out
++
++
+ # 注：dump 证实 prepare 的 stats 对本布局已是平凡 [K/32, N] 行主序
+ # （探针 idx 为恒等），直接 view(uint8) 喂内核，无需任何映射。
+ from vllm.model_executor.layers.fused_moe.sm70_small_routing import (
+@@ -1511,8 +1628,19 @@
+             bank.is_down = shard_id == "w2"
+             bank.skinny_down = bool(
+                 bank.is_down
+-                and self.weight_types.get("w1") == 23
+-                and self.weight_types.get("w3") == 23
++                and (
++                    (
++                        self.weight_types.get("w1") == 23
++                        and self.weight_types.get("w3") == 23
++                    )
++                    or (
++                        _SKINNY_GGUF_LATTICE_PF_QPN_OP is not None
++                        and bank.source_type == 23
++                        and self.weight_types.get("w1") in (18, 21)
++                        and self.weight_types.get("w1")
++                        == self.weight_types.get("w3")
++                    )
++                )
+             )
+             self.builders[shard_id] = bank
+         self.builders[shard_id].add(
+@@ -1853,6 +1981,13 @@
+                 )
+                 if lattice_out is not None:
+                     return lattice_out
++                pf_out = _skinny_gguf_lattice_prefill_forward(
++                    x, ids, topk_weights, gate_bank, up_bank,
++                    layer.gguf_expert_banks["w2"], self.num_experts,
++                    source_type,
++                )
++                if pf_out is not None:
++                    return pf_out
+         if small_routing:
+             routed, offsets, sorted_ids, inverse = (
+                 torch.ops.vllm.sm70_small_expert_route(x, topk_ids, self.num_experts)

@@ -1,0 +1,55 @@
+# 18 · GDN verify replay 强制 TT=8（启用 2-step 16-lane WY 递推路径）
+# 背景: `sm70_gdn_verify_conv_gated_norm_out` 在 replay 且 tmax<=5 时实例化 TT=5，
+#       而内核 `USE_2STEP_16LANE = REPLAY && FusedNorm && WARPS==8 && ROWS==2 && TT==8`
+#       -> 单路 MTP4（每请求 5 tokens）实际落到非 2-step 通用分支；源码 host 注释称 R=2 配置
+#       的 2-step 路径更快（1-wave 64/128 CTAs）。内核按 Tc=min(T,TT) 运行，T<8 自然屏蔽。
+# 做法: Python replay 分支（含 fused_conv/fused_norm/普通三个 op 调用）把 tmax 改为
+#       8（当 replay 且 per_request<=8），只改变 host 选择的模板实例，不改内核/数据。
+# 预期: trace 模板由 `<...,true,5,...>` 变 `<...,true,8,...>`，gdn_verify 0.657ms/步下降；
+#       若 2-step 路径反而慢或数值错，回退 patch（单文件）。
+# 结果(12-26): lab 1x8K trace 模板 -> <float,__half,8,2,true,8,true,true>, gdn_verify 0.663 -> 0.560 ms/步 (-0.10ms/步);
+#       合成单测 T=1..5 输出/state 与 TT=5 逐位相等；KV 289,738 不变。
+# CHECK: vllm/model_executor/layers/fla/ops/sm70/gdn_verify.py::verify_tmax
+--- a/vllm/model_executor/layers/fla/ops/sm70/gdn_verify.py
++++ b/vllm/model_executor/layers/fla/ops/sm70/gdn_verify.py
+@@ -73,6 +73,13 @@
+     rbuf = rn = rmap = ckt = cks = None
+     if replay is not None:
+         rbuf, rn, rmap, ckt, cks = replay
++    # qwen4-sm70 patch 18: replay rounds with <=8 tokens/request instantiate the
++    # TT=8 2-step 16-lane WY kernel path (masks to actual T at runtime).
++    verify_tmax = (
++        8
++        if (replay is not None and per_request <= 8)
++        else (per_request if requests > 1 else tokens)
++    )
+     if (
+         fused_conv is not None
+         and fused_norm is not None
+@@ -99,7 +106,7 @@
+             rbuf,
+             rn,
+             None,
+-            per_request if requests > 1 else tokens,
++            verify_tmax,
+             rmap,
+             ckt,
+             cks,
+@@ -132,7 +139,7 @@
+             rbuf,
+             rn,
+             None,
+-            per_request if requests > 1 else tokens,
++            verify_tmax,
+             rmap,
+             ckt,
+             cks,
+@@ -159,7 +166,7 @@
+             rbuf,
+             rn,
+             None,
+-            per_request if requests > 1 else tokens,
++            verify_tmax,
+             rmap,
+             ckt,
+             cks,
