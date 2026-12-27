@@ -1,4 +1,4 @@
-# sm70-gguf-kernels
+# vllm-volta
 
 面向 NVIDIA V100（SM70）的 GGUF 推理内核与 **1Cat-vLLM v1.6.1** 补丁集合：自写 SM70 skinny CUDA 扩展 + 14 个引擎补丁 + 启动配置 + 基准/测试脚本。
 

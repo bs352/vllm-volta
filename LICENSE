@@ -2,7 +2,7 @@ MIT + NO CLAUDE License (MITNC-1.0)
 SPDX-License-Identifier: LicenseRef-MITNC-1.0
 
 Copyright (c) 2025-2026 1CatAI and contributors
-Copyright (c) 2026 sm70-gguf-kernels contributors
+Copyright (c) 2026 vllm-volta contributors
 
 Permission is hereby granted, free of charge, to any person or entity —
 EXCEPT any Excluded Party defined below — obtaining a copy of this

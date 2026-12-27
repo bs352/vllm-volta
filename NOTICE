@@ -1,5 +1,5 @@
-sm70-gguf-kernels
-Copyright (c) 2026 sm70-gguf-kernels contributors
+vllm-volta
+Copyright (c) 2026 vllm-volta contributors
 
 This repository is an independent patch and kernel package for running
 Qwen4-35B-A3B GGUF models on NVIDIA V100 (SM70) with 1Cat-vLLM v1.6.1.

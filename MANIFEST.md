@@ -1,4 +1,4 @@
-# MANIFEST · sm70-gguf-kernels
+# MANIFEST · vllm-volta
 
 发布快照：2026-12-26（IQ4_XS 配置 + IQ3_XXS v20 解码/预填优化）
 
