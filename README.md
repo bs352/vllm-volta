@@ -2,7 +2,9 @@
 
 面向 NVIDIA V100（SM70）的 GGUF 推理内核与 **1Cat-vLLM v1.6.1** 补丁集合：自写 SM70 skinny CUDA 扩展 + 14 个引擎补丁 + 启动配置 + 基准/测试脚本。
 
-本仓库由 Qwen4-35B-A3B 在 2×V100 16GB 上的长上下文优化牵引而来，但并非所有改动都绑定该模型：MoE 小批路由、HC 投影融合、Q6_K lm_head、稠密 affine GEMV、QSA INT8 准备、router select+plan、GGUF MTP 草稿等内核/补丁与具体模型解耦，可用于其他 1Cat-vLLM v1.6.1 + GGUF 的模型（需按模型形状和量化格式重新验证；本仓库仅在 Qwen4-35B-A3B 上完成验收）。
+本仓库由 Qwen4-35B-A3B 在 2×V100 16GB 上的长上下文优化牵引而来，但并非所有改动都绑定该模型：MoE 小批路由、HC 投影融合、Q6_K lm_head、稠密 affine GEMV、QSA INT8 准备、router select+plan、GGUF MTP 草稿等内核/补丁与具体模型解耦，可用于其他 1Cat-vLLM v1.6.1 + GGUF 的模型（需按模型形状和量化格式重新验证；Qwen4 配置在 Qwen4-35B-A3B 上完成验收）。
+
+另有面向 **Muse-Glimmer 1.5 30B（NVFP4 W4A16、head_dim=128、滑窗+全注意力混合）** 的独立扩展 `muse_sm70`：`muse-ext/` + `muse-tests/`（不同包名/TORCH 命名空间/`MUSE_SM70_EXT_DIR`，与 Qwen4 的 `gguf_skinny_sm70` 可同时加载、互不冲突）。它提供解码/预填 Tensor Core 注意力、native QPN2 参数化解码 GEMV、融合 QKV+gate 与 MLP gate+up+SiLU 内核；2026-12-27 实测 vLLM 8K 解码 45.6→60.7 tok/s（+33%）、128K 解码 23.3→50.7 tok/s（+118%）、128K 冷预填约 165→120 s。详见 `muse-ext/README.md` 与 `results/muse-vllm-kernels-2026-12-27.md`。
 
 > 非 1CatAI 官方发布；补丁只针对 `1CatAI/1CatRT` 的 **v1.6.1** tag（旧名 `1Cat-vLLM`）。上游 v2 已改为 Rust 重写，不适用本仓库。
 
@@ -54,6 +56,13 @@
 - 测试环境：2× V100-SXM2 16GB，TP2，62 GiB 主机内存，Python 3.12 / torch 2.10.0+cu128 / CUDA 12.8；256K、batch 2048、`gpu-memory-utilization 0.92`、INT8 KV、MTP4、24 GiB CPU KV offload、外挂视觉塔。
 - IQ4 基线记录使用 ext v0.18.0；仓库内 ext v0.20.0 是向后兼容的超集（新增 IQ3 lattice 解码/预填内核，未改 IQ4 内核）。IQ3 的 `20/21/22` 补丁依赖 v0.20.0。
 - IQ3 纯文本模式（无视觉塔）同配置 KV 池为 **491,175**（1.87×）；实验日志中的长度测试可达视觉 435K（prompt 426K）/ 纯文本 500K（prompt 490K），脚本默认仍保守设为 `max-model-len 262144`。
+
+## Muse-Glimmer 1.5 30B 独立内核扩展（muse_sm70）
+
+- 目录：`muse-ext/`（`src/muse_sm70.cu`、overlay、构建/启动脚本）、`muse-tests/`、`results/muse-vllm-kernels-2026-12-27.md`
+- 与 Qwen4 的关系：**完全独立、不冲突**——不同扩展名 `muse_sm70` / `gguf_skinny_sm70`、不同 TORCH 命名空间（`torch.ops.muse_sm70` / `torch.ops.gguf_skinny_sm70`）、不同加载目录（`MUSE_SM70_EXT_DIR` / `GGUF_SKINNY_EXT_DIR`），无共享源码或符号；Qwen4 的 `ext/`、`patches/`、`tests/` 未改动。
+- 算子：`muse_decode_attn_out`（SIMT 滑窗）、`muse_decode_attn_tc_out`（TC full 层解码）、`muse_prefill_attn_out`（TC 因果预填）、`muse_qpn2_gemm_out`、`muse_qkv_gate_out`、`muse_mlp_gate_up_silu_out`。
+- 实测：vLLM 8K 解码 45.6→**60.7 tok/s**，128K 解码 23.3→**50.7 tok/s**；8K 冷预填 5.43→**4.72 s**，128K 冷预填约 165→**120 s**；单测全通过。
 
 ## 性能快照（2026-12-26，同窗口同脚本，三/七轮中位）
 

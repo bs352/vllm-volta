@@ -62,3 +62,12 @@
 - 所有基线值受 GPU 功耗上限、集群温度、MTP 接受率与单轮波动影响；解码对比请使用多轮中位。
 - 435K/500K 等极限上下文未默认启用；调整 `MAX_MODEL_LEN` 前先确认 KV 池足够（日志中的 `GPU KV cache size`）。
 - 仅支持 1Cat-vLLM v1.6.1；上游 v2 已为 Rust 重写，补丁不适用。
+
+## Muse-Glimmer 1.5 30B 独立扩展（2026-12-27）
+
+- 扩展名/命名空间：`muse_sm70`（`torch.ops.muse_sm70`），与 `gguf_skinny_sm70` / `torch.ops.gguf_skinny_sm70` 完全独立、可同时加载。
+- 源码：`muse-ext/src/muse_sm70.cu`（解码 SIMT/TC 注意力、预填 TC 注意力、QPN2 GEMV、融合 QKV+gate、融合 MLP gate+up+SiLU）；overlay：`muse-ext/overlay/sitecustomize.py`、`muse-ext/overlay/muse_reasoning_parser.py`；构建：`muse-ext/build.sh`；启动：`muse-ext/launch-vllm.sh`。
+- 加载：`MUSE_SM70_EXT_DIR`（目录仅一个 `muse_sm70*.so`）；开关 `MUSE_VLLM_CUSTOM_ATTN=1`、`MUSE_VLLM_CUSTOM_PREFILL=1`。
+- 环境：2×V100 16G TP2、1Cat-vLLM v1.6.1+cu128、Muse-Glimmer 1.5 30B NVFP4 W4A16（native QPN2）、FP16 KV、util 0.90、无 spec。
+- 验收（`results/muse-vllm-kernels-2026-12-27.md`）：8K 解码 45.6→60.7 tok/s，128K 解码 23.3→50.7 tok/s；8K 冷预填 5.43→4.72 s，128K 冷预填约 165→120 s；`muse-tests/` 全部正确性通过。
+- 交付：仅源码，不包含预编译 `.so` 与模型权重。

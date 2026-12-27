@@ -17,6 +17,10 @@ material retains its own copyright notices and license terms:
    Apache-2.0 header. Files carrying an SPDX Apache-2.0 header in
    ext/src/ retain Apache-2.0 terms. Upstream main has since moved
    original 1CatRT code to MITNC-1.0.
+   muse-ext/overlay/sitecustomize.py monkey-patches vLLM/1Cat-vLLM
+   Apache-2.0 modules at runtime for Muse-Glimmer support and does not
+   redistribute their source; muse-ext/src/muse_sm70.cu is original work
+   under MITNC-1.0.
 
 2. vLLM project (https://github.com/vllm-project/vllm), Apache-2.0
    ext/src/skinny_gguf_router_plan_sm70.cuh is adapted from the
