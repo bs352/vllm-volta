@@ -13,7 +13,7 @@
 #
 # Optional:
 #   HF_CONFIG_PATH + VISUAL_SAFETENSORS  enable the external vision tower
-#   CACHE_ROOT      VLLM_CACHE_ROOT (default: $HOME/.cache/qwen4-1cat)
+#   CACHE_ROOT      VLLM_CACHE_ROOT (default: $HOME/.cache/qwen4-vllm)
 #   CUDA_VISIBLE_DEVICES (default: 0,1), PORT (8000), MAX_MODEL_LEN (262144)
 set -euo pipefail
 
@@ -28,7 +28,7 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}"
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
 export VLLM_SM70_FLASHQLA_ORIGINAL_PREFILL=1
 export PYTHONPATH="$SITE_PACKAGES"
-export VLLM_CACHE_ROOT="${CACHE_ROOT:-$HOME/.cache/qwen4-1cat}"
+export VLLM_CACHE_ROOT="${CACHE_ROOT:-$HOME/.cache/qwen4-vllm}"
 export GGUF_SKINNY_EXT_DIR="$EXT_DIR"
 
 KVT="{\"kv_connector\":\"SimpleCPUOffloadConnector\",\"kv_role\":\"kv_both\",\"kv_connector_extra_config\":{\"cpu_bytes_to_use\":${CPU_KV_OFFLOAD_BYTES:-25769803776}}}"

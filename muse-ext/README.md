@@ -40,7 +40,7 @@ muse-tests/                    # 正确性与独立基准脚本（空闲 SM70 GP
 ## 构建与加载
 
 ```bash
-# 1) 在与引擎一致的 python/torch 环境构建（集群上用 1cat-build:v1.6.1-sm70 容器）
+# 1) 在与引擎一致的 python/torch 环境构建（集群上用 vllm-sm70-build:v1.6.1-sm70 容器）
 ./muse-ext/build.sh
 python3 muse-ext/smoke_cpu.py     # 需 torch；仅解析 schema，不跑 GPU
 
