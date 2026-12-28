@@ -27,6 +27,7 @@ export VLLM_SITE_PACKAGES=/path/to/qwen4-lab/site-packages
 | `test-hc-fused.py` | HC decode down/up 融合内核（M=1..10） | `python3 tests/test-hc-fused.py "$EXT_SO"` |
 | `test-q6k-gemv.py` | Q6_K GEMV 对 ggml 参考 + 计时 | `python3 tests/test-q6k-gemv.py "$EXT_SO"` |
 | `test-q6k-top1.py` | Q6_K fused top1 对 GEMV+max | `python3 tests/test-q6k-top1.py "$EXT_SO"` |
+| `test-q6k-hmma.py` | Q6_K HMMA（Tensor Core）GEMV 对 exact 解量化，M=1..10（patch 24） | `python3 tests/test-q6k-hmma.py "$EXT_SO"` |
 | `test-affine-gemv.py` | Q8_0/Q5_K affine GEMV 对引擎 GEMM | `python3 tests/test-affine-gemv.py "$EXT_SO"` |
 | `test-affine-out.py` | affine strided out 逐位一致 | `python3 tests/test-affine-out.py "$EXT_SO"` |
 | `test-affine-dp4a.py` | 实验性 dp4a M=5 内核（未纳入推荐链） | `python3 tests/test-affine-dp4a.py "$EXT_SO"` |

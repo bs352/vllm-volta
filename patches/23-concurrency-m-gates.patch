@@ -1,0 +1,56 @@
+# 23 · 两路并发 decode 的 M 门槛放宽（纯补丁，ext v0.18 即可，不依赖扩展 ABI）
+# 背景: MTP4 下每个在途请求每步固定送 5 个 token 进目标模型，两路并发即 M=10、草稿每步 M=2。
+#       patch13/15 的快路只认 M<=5，两路时回退（见实验日志 §53/§54 的 2×45K trace）：
+#       Q6_K 草稿 top1 回退 ggml+max、Q8_0/Q5_K 小形状稠密回退 TurboMind。
+# 做法: (1) Q6_K 草稿 fused top1: M∈{1,2,3,5}。全词表分片微基准 M=2: 融合 436us vs ggml+max 558us；
+#           M=3: 515 vs 531–670us；M=4 融合反而慢（844 vs 661us），不放开。
+#       (2) 稠密 affine: M∈6..10 仅放行对 M 不敏感的小形状（Npad<=1024 或 K<=256；引擎 trace
+#           affine_gemv<10,8> 10.2us/次 vs turbomind 16.8us）；Npad=2048 形状随 M 线性变慢，不放开。
+# 不做: Q6_K 目标头 M=10（自写核不随 M 摊薄，分 tile 2088us 仍输 ggml 1660us）；HC 融合 M>5
+#       （引擎实测分 tile 融合约 92us/层，慢于回退 cutlass 约 65us/层；§53 里「patch13 放宽到
+#       M<=10 可省 1.1–1.3ms/步」的离线预估据此作废）。
+# 风险: 低。全部是形状门槛，内核对 M=2/3、M<=10 本就支持且有单测。
+# 验证: bench-q6k-m.py（M=1..10 对拍 ggml）、bench-affine-m.py（各形状 M=1/5/8/10）；引擎侧见实验日志 §54。
+# CHECK: vllm/model_executor/layers/quantization/gguf.py::x.shape[0] not in (1, 2, 3, 5)
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind.py::n_pad <= 1024 or k <= 256
+--- a/vllm/model_executor/layers/quantization/gguf.py
++++ b/vllm/model_executor/layers/quantization/gguf.py
+@@ -1541,7 +1541,9 @@
+         if (
+             shard is None
+             or x.dim() != 2
+-            or x.shape[0] not in (1, 5)
++            # gguf-lab patch 23: draft rows of 1-3 concurrent requests; the
++            # fused top1 beats ggml+max there (M=4 does not, stays off).
++            or x.shape[0] not in (1, 2, 3, 5)
+             or x.shape[1] != 2048
+             or x.dtype != torch.float16
+             or not x.is_cuda
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind.py
+@@ -127,16 +127,22 @@
+     ):
+         return False
+     groups, n_pad = stats.shape
+-    # Measured wins on M<=5, N*K<=~4M; leave large shapes on the engine path.
+     if (
+         m < 1
+-        or m > 5
+         or k != groups * 32
+         or k < 256
+         or k > 2048
+         or n_pad % 32
+-        or m * n_pad > 10240
+     ):
++        return False
++    # Measured wins on M<=5, N*K<=~4M; leave large shapes on the engine path.
++    # gguf-lab patch 23: for 2 concurrent MTP requests (M in 6..10) only the
++    # launch-bound small shapes stay flat in M (Npad<=1024, or K<=256); N=2048
++    # shapes scale with M and lose to the engine kernel there.
++    if m <= 5:
++        if m * n_pad > 10240:
++            return False
++    elif m > 10 or not (n_pad <= 1024 or k <= 256):
+         return False
+     if decoder == 8:
+         return (

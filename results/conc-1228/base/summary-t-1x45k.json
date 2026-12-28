@@ -1,0 +1,1448 @@
+{
+ "name": "t-1x45k",
+ "conc": 1,
+ "k": 45,
+ "tokens": 256,
+ "wall_s": 1.9895601272583008,
+ "warm_wall_s": 7.245356321334839,
+ "ranks": {
+  "dp0_pp0_tp0_dcp0_ep0_rank0.1798464637491602446.pt.trace.json.gz": {
+   "fwd_steps": 106,
+   "tokens": 256,
+   "kernel_ms_total": 1665.2155699999996
+  }
+ },
+ "results": [
+  {
+   "wall": 1.9893934726715088,
+   "in_tok": 44375,
+   "out_tok": 256,
+   "cache_read": 44288,
+   "ttft": 0.1887509822845459,
+   "decode": 1.777902569854632
+  }
+ ],
+ "fwd_steps": 106,
+ "tokens_per_fwd": 2.4150943396226414,
+ "ms_per_fwd_wall": 18.76943516281416,
+ "ms_per_token_wall": 7.771719247102737,
+ "kernel_ms_per_fwd": 15.7095808490566,
+ "kernel_ms_per_token": 6.5047483203124985,
+ "kernel_rows": [
+  {
+   "name": "void gguf_skinny_hc_sm70::hc_up_gate_mix_kernel<5>(__half const*, __half const*, __half const*, __half*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 1.3230091509433923,
+   "calls_per_fwd": 83.20754716981132,
+   "ms_per_token": 0.5478084765624984,
+   "calls_per_token": 34.453125,
+   "total_ms": 140.2389699999996
+  },
+  {
+   "name": "void gguf_skinny_q6k_sm70::q6k_gemv_kernel<1, true>(__half const*, unsigned char const*, __half*, float*, int*, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 1.2234168396226421,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.5065710351562502,
+   "calls_per_token": 1.65625,
+   "total_ms": 129.68218500000006
+  },
+  {
+   "name": "void skinny_gguf_moe_qpn_w13_silu<16>(unsigned char const*, unsigned char const*, unsigned char const*, unsigned char const*, __half const*, __half*, int const*, int const*, int const*, int, int, int, int, int, unsigned short*, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 1.1988125471698108,
+   "calls_per_fwd": 39.62264150943396,
+   "ms_per_token": 0.49638332031249977,
+   "calls_per_token": 16.40625,
+   "total_ms": 127.07412999999994
+  },
+  {
+   "name": "void gguf_skinny_hc_sm70::hc_down_silu_inject_kernel<5>(__half const*, __half const*, __half*, __half*, int, int, bool)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 1.0897490000000023,
+   "calls_per_fwd": 83.20754716981132,
+   "ms_per_token": 0.4512241953125009,
+   "calls_per_token": 34.453125,
+   "total_ms": 115.51339400000023
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_c2_m5_kernel<8>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.8687928867924524,
+   "calls_per_fwd": 79.24528301886792,
+   "ms_per_token": 0.3597345546874998,
+   "calls_per_token": 32.8125,
+   "total_ms": 92.09204599999995
+  },
+  {
+   "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<turbomind::uint4_t>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SM70_BitPlane<4, 1, 32>, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned long>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 8, 128, 8, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)0, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1>)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.8120627641509437,
+   "calls_per_fwd": 30.70754716981132,
+   "ms_per_token": 0.3362447382812501,
+   "calls_per_token": 12.71484375,
+   "total_ms": 86.07865300000003
+  },
+  {
+   "name": "void skinny_gguf_moe_qpn_affine_fused<4>(unsigned char const*, int const*, __half const*, __half*, int const*, int const*, int const*, float const*, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.7250915283018885,
+   "calls_per_fwd": 39.62264150943396,
+   "ms_per_token": 0.3002332109375007,
+   "calls_per_token": 16.40625,
+   "total_ms": 76.85970200000018
+  },
+  {
+   "name": "void gguf_skinny_q6k_sm70::q6k_gemv_kernel<5, false>(__half const*, unsigned char const*, __half*, float*, int*, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.6253561603773583,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.2589365351562499,
+   "calls_per_token": 0.41015625,
+   "total_ms": 66.28775299999998
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_kernel<5, 8>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.5636538679245283,
+   "calls_per_fwd": 69.33962264150944,
+   "ms_per_token": 0.2333879296875,
+   "calls_per_token": 28.7109375,
+   "total_ms": 59.74731
+  },
+  {
+   "name": "void (anonymous namespace)::gdn_verify<float, __half, 8, 2, true, 8, true, true>((anonymous namespace)::P, float const*, __half const*)",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.5507491792452814,
+   "calls_per_fwd": 29.71698113207547,
+   "ms_per_token": 0.22804458203124933,
+   "calls_per_token": 12.3046875,
+   "total_ms": 58.37941299999983
+  },
+  {
+   "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)2, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<turbomind::uint4_t>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)3, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SM70_BitPlane<4, 1, 32>, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned long>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 8, 128, 8, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)3, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, 0> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, 0> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, 0>)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.4841088773584898,
+   "calls_per_fwd": 11.99056603773585,
+   "ms_per_token": 0.20045133203124968,
+   "calls_per_token": 4.96484375,
+   "total_ms": 51.31554099999992
+  },
+  {
+   "name": "void vllm::sm70_tp2_cross_device_reduce_1stage_push<false>(vllm::sm70_tile_runtime::RankData, __half const*, __half const*, __half*, int, int)",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 0.46980782075471733,
+   "calls_per_fwd": 47.60377358490566,
+   "ms_per_token": 0.19452980078125015,
+   "calls_per_token": 19.7109375,
+   "total_ms": 49.79962900000004
+  },
+  {
+   "name": "void gguf_skinny_router_sm70::router_e256_k8_plan_kernel<true>(__half const*, float*, int*, int*, int*, int*, int*, int*, int*, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.42216845283018867,
+   "calls_per_fwd": 43.613207547169814,
+   "ms_per_token": 0.174804125,
+   "calls_per_token": 18.05859375,
+   "total_ms": 44.749856
+  },
+  {
+   "name": "_hc_combine_norm_kernel",
+   "group": "归一化",
+   "ms_per_fwd": 0.3884528490566049,
+   "calls_per_fwd": 86.23584905660377,
+   "ms_per_token": 0.16084375781250046,
+   "calls_per_token": 35.70703125,
+   "total_ms": 41.17600200000012
+  },
+  {
+   "name": "void (anonymous namespace)::mqa_multiquery<long, true, true>(__half const*, __half const*, int const*, int const*, long const*, int const*, float*, int*, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, float, int, unsigned int*, int, int*)",
+   "group": "其它",
+   "ms_per_fwd": 0.31924582075471747,
+   "calls_per_fwd": 10.89622641509434,
+   "ms_per_token": 0.1321877226562502,
+   "calls_per_token": 4.51171875,
+   "total_ms": 33.84005700000005
+  },
+  {
+   "name": "void vllm::sm70_tp2_cross_device_reduce_1stage_push<true>(vllm::sm70_tile_runtime::RankData, __half const*, __half const*, __half*, int, int)",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 0.30257426415094363,
+   "calls_per_fwd": 43.613207547169814,
+   "ms_per_token": 0.1252846562500001,
+   "calls_per_token": 18.05859375,
+   "total_ms": 32.072872000000025
+  },
+  {
+   "name": "void device_qsa::partial_fp8_lite<true, true, 8>(device_qsa::Args)",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.29270051886792486,
+   "calls_per_fwd": 13.89622641509434,
+   "ms_per_token": 0.12119630859375013,
+   "calls_per_token": 5.75390625,
+   "total_ms": 31.026255000000035
+  },
+  {
+   "name": "void (anonymous namespace)::router_split_quad_8w_m8_kernel<false, 256, 2048>(__half const*, __half const*, __half*, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.2695243396226394,
+   "calls_per_fwd": 40.613207547169814,
+   "ms_per_token": 0.11159992187499912,
+   "calls_per_token": 16.81640625,
+   "total_ms": 28.569579999999775
+  },
+  {
+   "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<unsigned char>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SIMT_B, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned int>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 8, 128, 8, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<8, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)0, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 8, 128, 32, 32, 1, -1>)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.2571787830188681,
+   "calls_per_fwd": 9.90566037735849,
+   "ms_per_token": 0.10648808984375008,
+   "calls_per_token": 4.1015625,
+   "total_ms": 27.26095100000002
+  },
+  {
+   "name": "void (anonymous namespace)::qsa_multicta_topk_kernel<true>(float const*, int const*, int*, unsigned int*, int*, unsigned int*, int*, unsigned int*, unsigned int*, int, int, int, int, int, int*, unsigned char*, int*, unsigned int*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.24237852830188725,
+   "calls_per_fwd": 10.89622641509434,
+   "ms_per_token": 0.1003598593750002,
+   "calls_per_token": 4.51171875,
+   "total_ms": 25.69212400000005
+  },
+  {
+   "name": "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<4096ul>)",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 0.21253479245283008,
+   "calls_per_fwd": 8.971698113207546,
+   "ms_per_token": 0.08800268749999995,
+   "calls_per_token": 3.71484375,
+   "total_ms": 22.52868799999999
+  },
+  {
+   "name": "void vllm::act_and_mul_kernel<c10::Half, __half2, &(c10::Half vllm::silu_kernel<c10::Half>(c10::Half const&)), &(__half2 vllm::packed_silu_kernel<__half2>(__half2 const&)), true, true, false, false>(c10::Half*, c10::Half const*, int, float)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.17647285849056749,
+   "calls_per_fwd": 43.613207547169814,
+   "ms_per_token": 0.0730707929687506,
+   "calls_per_token": 18.05859375,
+   "total_ms": 18.706123000000154
+  },
+  {
+   "name": "void (anonymous namespace)::shared_gate_dot_mul_kernel<2048>(__half*, __half const*, __half const*)",
+   "group": "其它",
+   "ms_per_fwd": 0.16702226415094404,
+   "calls_per_fwd": 42.62264150943396,
+   "ms_per_token": 0.06915765625000027,
+   "calls_per_token": 17.6484375,
+   "total_ms": 17.70436000000007
+  },
+  {
+   "name": "void cutlass::Kernel2<cutlass_70_wmma_tensorop_s161616gemm_f16_32x32_64x2_tn_align8>(cutlass_70_wmma_tensorop_s161616gemm_f16_32x32_64x2_tn_align8::Params)",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.1584942452830187,
+   "calls_per_fwd": 11.89622641509434,
+   "ms_per_token": 0.06562652343749993,
+   "calls_per_token": 4.92578125,
+   "total_ms": 16.800389999999982
+  },
+  {
+   "name": "void gguf_skinny_qsa_prep_sm70::qsa_prep_int8_kernel<__half, long>(__half const*, long, long const*, long, long, bool, int, int, __half const*, long, __half const*, __half const*, float, __half*, signed char*, signed char*, float*, float*, long const*, long, long, long, long, long, long, long, long, long, long, long, long, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.1474624150943401,
+   "calls_per_fwd": 13.89622641509434,
+   "ms_per_token": 0.061058656250000204,
+   "calls_per_token": 5.75390625,
+   "total_ms": 15.631016000000052
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_kernel<1, 5>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.14659979245283003,
+   "calls_per_fwd": 15.0,
+   "ms_per_token": 0.06070147656249994,
+   "calls_per_token": 6.2109375,
+   "total_ms": 15.539577999999985
+  },
+  {
+   "name": "void qpi::qsa_pre_indexer_d128_kernel<true>(qpi::PreIdxArgs)",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.12196174528301881,
+   "calls_per_fwd": 10.89622641509434,
+   "ms_per_token": 0.05049978515624998,
+   "calls_per_token": 4.51171875,
+   "total_ms": 12.927944999999994
+  },
+  {
+   "name": "memcpy32_post",
+   "group": "其它",
+   "ms_per_fwd": 0.0979344433962265,
+   "calls_per_fwd": 43.58490566037736,
+   "ms_per_token": 0.04055098046875004,
+   "calls_per_token": 18.046875,
+   "total_ms": 10.38105100000001
+  },
+  {
+   "name": "_temperature_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.09373543396226418,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.03881232812500001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 9.935956000000003
+  },
+  {
+   "name": "_resample_kernel",
+   "group": "采样/输出头",
+   "ms_per_fwd": 0.09298116981132078,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.03850001562500001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 9.856004000000002
+  },
+  {
+   "name": "void device_qsa::merge_n<8>(device_qsa::Args)",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.08729735849056619,
+   "calls_per_fwd": 13.89622641509434,
+   "ms_per_token": 0.03614656250000006,
+   "calls_per_token": 5.75390625,
+   "total_ms": 9.253520000000016
+  },
+  {
+   "name": "void gguf_skinny_hc_sm70::hc_up_gate_mix_kernel<1>(__half const*, __half const*, __half const*, __half*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.0833986603773585,
+   "calls_per_fwd": 9.0,
+   "ms_per_token": 0.03453225781250001,
+   "calls_per_token": 3.7265625,
+   "total_ms": 8.840258000000002
+  },
+  {
+   "name": "void gguf_skinny_hc_sm70::hc_down_silu_inject_kernel<1>(__half const*, __half const*, __half*, __half*, int, int, bool)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.0747697641509434,
+   "calls_per_fwd": 9.0,
+   "ms_per_token": 0.03095935546875,
+   "calls_per_token": 3.7265625,
+   "total_ms": 7.925595
+  },
+  {
+   "name": "void vllm::cross_device_top1_argmax<2>(vllm::sm70_tile_runtime::RankData*, vllm::sm70_tile_runtime::RankSignals, vllm::sm70_tile_runtime::Signal*, long*, int, int)",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 0.06892906603773591,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.028540941406250023,
+   "calls_per_token": 1.65625,
+   "total_ms": 7.306481000000006
+  },
+  {
+   "name": "_qwen38_gdn_projection_split_kernel",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.06609875471698143,
+   "calls_per_fwd": 29.71698113207547,
+   "ms_per_token": 0.02736901562500012,
+   "calls_per_token": 12.3046875,
+   "total_ms": 7.006468000000031
+  },
+  {
+   "name": "_compute_block_stats_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.06371781132075473,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.026383156250000005,
+   "calls_per_token": 0.41015625,
+   "total_ms": 6.754088000000001
+  },
+  {
+   "name": "void cutlass::Kernel2<cutlass_70_wmma_tensorop_s161616gemm_f16_16x16_64x2_tn_align8>(cutlass_70_wmma_tensorop_s161616gemm_f16_16x16_64x2_tn_align8::Params)",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.05557162264150946,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.02301012500000001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 5.8905920000000025
+  },
+  {
+   "name": "void cublasLt::splitKreduce_kernel<32, 16, int, float, __half, float, __half, false, __half, __half, __half, true, false, false>(cublasLt::cublasSplitKParams<float>, float const*, __half const*, __half*, __half*, float const*, float const*, __half const*, float const*, __half*, void*, long, float*, int*, float*, float*, float const*, float const*, float const*, float const*, float const*)",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.04734451886792459,
+   "calls_per_fwd": 12.88679245283019,
+   "ms_per_token": 0.019603589843750026,
+   "calls_per_token": 5.3359375,
+   "total_ms": 5.018519000000007
+  },
+  {
+   "name": "_build_qsa_metadata_kernel",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.03912511320754702,
+   "calls_per_fwd": 8.971698113207546,
+   "ms_per_token": 0.016200242187499936,
+   "calls_per_token": 3.71484375,
+   "total_ms": 4.147261999999984
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#10}::operator()() const::{lambda(c10::Half)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#10}::operator()() const::{lambda(c10::Half)#1} const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#10}::operator()() const::{lambda(c10::Half)#1}>(at::TensorIteratorBase&, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#10}::operator()() const::{lambda(c10::Half)#1} const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.03494628301886793,
+   "calls_per_fwd": 5.971698113207547,
+   "ms_per_token": 0.014469945312500001,
+   "calls_per_token": 2.47265625,
+   "total_ms": 3.7043060000000003
+  },
+  {
+   "name": "void at::native::mbtopk::computeBlockDigitCounts<float, unsigned int, unsigned int, 2>(at::cuda::detail::TensorInfo<float const, unsigned int>, unsigned int, unsigned int*, unsigned int, unsigned int, int, int, unsigned int, unsigned int, unsigned int*, short*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.032799245283018835,
+   "calls_per_fwd": 3.9622641509433962,
+   "ms_per_token": 0.013580937499999987,
+   "calls_per_token": 1.640625,
+   "total_ms": 3.4767199999999967
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::bitwise_not_kernel_cuda(at::TensorIteratorBase&)::{lambda(bool)#1}, std::array<char*, 2ul> >(int, at::native::bitwise_not_kernel_cuda(at::TensorIteratorBase&)::{lambda(bool)#1}, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.03218710377358487,
+   "calls_per_fwd": 4.952830188679245,
+   "ms_per_token": 0.013327472656249985,
+   "calls_per_token": 2.05078125,
+   "total_ms": 3.411832999999996
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_kernel<4, 5>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.03210032075471698,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.013291539062499998,
+   "calls_per_token": 1.2421875,
+   "total_ms": 3.4026339999999995
+  },
+  {
+   "name": "_publish_drafts_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.0316806886792453,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.013117785156250006,
+   "calls_per_token": 1.65625,
+   "total_ms": 3.3581530000000015
+  },
+  {
+   "name": "_expand_qsa_indices_kernel",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.031130254716981047,
+   "calls_per_fwd": 10.89622641509434,
+   "ms_per_token": 0.012889871093749965,
+   "calls_per_token": 4.51171875,
+   "total_ms": 3.299806999999991
+  },
+  {
+   "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#7}::operator()() const::{lambda(float)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.02998217924528306,
+   "calls_per_fwd": 5.0,
+   "ms_per_token": 0.012414496093750017,
+   "calls_per_token": 2.0703125,
+   "total_ms": 3.1781110000000043
+  },
+  {
+   "name": "_compute_slot_mappings_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.029762415094339568,
+   "calls_per_fwd": 3.990566037735849,
+   "ms_per_token": 0.012323499999999977,
+   "calls_per_token": 1.65234375,
+   "total_ms": 3.154815999999994
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_c2_m5_kernel<5>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.027448971698113202,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.011365589843749998,
+   "calls_per_token": 0.8203125,
+   "total_ms": 2.9095909999999994
+  },
+  {
+   "name": "void gguf_skinny_q6k_sm70::q6k_top1_reduce_kernel<1>(float const*, int const*, int, int, float*, long*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.02645288679245286,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.010953148437500011,
+   "calls_per_token": 1.65625,
+   "total_ms": 2.804006000000003
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#11}::operator()() const::{lambda(c10::Half, bool)#1}>(at::TensorIteratorBase&, at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#11}::operator()() const::{lambda(c10::Half, bool)#1} const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#11}::operator()() const::{lambda(c10::Half, bool)#1}>(at::TensorIteratorBase&, at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#11}::operator()() const::{lambda(c10::Half, bool)#1} const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.026125745283018843,
+   "calls_per_fwd": 4.981132075471698,
+   "ms_per_token": 0.01081769140624999,
+   "calls_per_token": 2.0625,
+   "total_ms": 2.7693289999999973
+  },
+  {
+   "name": "Memcpy DtoD (Device -> Device)",
+   "group": "其它",
+   "ms_per_fwd": 0.025647443396226394,
+   "calls_per_fwd": 4.169811320754717,
+   "ms_per_token": 0.010619644531249991,
+   "calls_per_token": 1.7265625,
+   "total_ms": 2.7186289999999977
+  },
+  {
+   "name": "_grouped_gemma_rmsnorm_kernel",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.02469760377358491,
+   "calls_per_fwd": 5.971698113207547,
+   "ms_per_token": 0.010226351562500001,
+   "calls_per_token": 2.47265625,
+   "total_ms": 2.6179460000000003
+  },
+  {
+   "name": "_route_and_gather",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.02417235849056601,
+   "calls_per_fwd": 3.990566037735849,
+   "ms_per_token": 0.010008867187499989,
+   "calls_per_token": 1.65234375,
+   "total_ms": 2.562269999999997
+  },
+  {
+   "name": "void vllm::cross_device_reduce_1stage<__half, 2>(vllm::sm70_tile_runtime::RankData*, vllm::sm70_tile_runtime::RankSignals, vllm::sm70_tile_runtime::Signal*, __half*, int, int)",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 0.02402637735849058,
+   "calls_per_fwd": 1.0,
+   "ms_per_token": 0.009948421875000005,
+   "calls_per_token": 0.4140625,
+   "total_ms": 2.5467960000000014
+  },
+  {
+   "name": "void gguf_skinny_affine_sm70::affine_gemv_kernel<5, 5>(__half const*, unsigned char const*, void const*, __half*, int, int, int, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.023536207547169823,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.009745460937500006,
+   "calls_per_token": 0.8203125,
+   "total_ms": 2.4948380000000014
+  },
+  {
+   "name": "void at::native::mbtopk::computeBlockwiseWithinKCounts<unsigned int, float>(unsigned int*, short*, unsigned int*, unsigned int*, unsigned int, int, bool, unsigned int*, float*, unsigned int*, unsigned int*, unsigned int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.02332491509433963,
+   "calls_per_fwd": 3.9622641509433962,
+   "ms_per_token": 0.009657972656250003,
+   "calls_per_token": 1.640625,
+   "total_ms": 2.4724410000000008
+  },
+  {
+   "name": "at::native::mbtopk::computeDigitCumSum(short*, unsigned int*, unsigned int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.02296617924528304,
+   "calls_per_fwd": 3.9622641509433962,
+   "ms_per_token": 0.009509433593750009,
+   "calls_per_token": 1.640625,
+   "total_ms": 2.434415000000002
+  },
+  {
+   "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.022830179245283015,
+   "calls_per_fwd": 2.981132075471698,
+   "ms_per_token": 0.00945312109375,
+   "calls_per_token": 1.234375,
+   "total_ms": 2.419999
+  },
+  {
+   "name": "_bias_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.022697056603773587,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.009398,
+   "calls_per_token": 0.41015625,
+   "total_ms": 2.405888
+  },
+  {
+   "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::Half, long, unsigned int, 2, 2, -2>(at::cuda::detail::TensorInfo<c10::Half, unsigned int>, at::cuda::detail::TensorInfo<c10::Half const, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, int, int, unsigned int, long)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.022667207547169815,
+   "calls_per_fwd": 4.981132075471698,
+   "ms_per_token": 0.009385640625000002,
+   "calls_per_token": 2.0625,
+   "total_ms": 2.4027240000000005
+  },
+  {
+   "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<16, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<turbomind::uint4_t>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SM70_BitPlane<4, 1, 32>, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned long>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 16, 128, 16, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<16, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)0, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 16, 128, 32, 32, 1, -1> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 16, 128, 32, 32, 1, -1> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 16, 128, 32, 32, 1, -1>)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.02247676415094339,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.009306785156249997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 2.3825369999999992
+  },
+  {
+   "name": "_fused_pre_fc_norms_split_kernel",
+   "group": "归一化",
+   "ms_per_fwd": 0.02202655660377361,
+   "calls_per_fwd": 3.990566037735849,
+   "ms_per_token": 0.00912037109375001,
+   "calls_per_token": 1.65234375,
+   "total_ms": 2.3348150000000025
+  },
+  {
+   "name": "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1}>(long, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<4> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.021303009433962274,
+   "calls_per_fwd": 2.9716981132075473,
+   "ms_per_token": 0.008820777343750004,
+   "calls_per_token": 1.23046875,
+   "total_ms": 2.258119000000001
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::compare_scalar_kernel<int>(at::TensorIteratorBase&, at::native::(anonymous namespace)::OpType, int)::{lambda(int)#1}, std::array<char*, 2ul> >(int, at::native::compare_scalar_kernel<int>(at::TensorIteratorBase&, at::native::(anonymous namespace)::OpType, int)::{lambda(int)#1}, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.02020960377358491,
+   "calls_per_fwd": 3.9622641509433962,
+   "ms_per_token": 0.008368039062500002,
+   "calls_per_token": 1.640625,
+   "total_ms": 2.1422180000000006
+  },
+  {
+   "name": "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1}>(long, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<2> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.01953265094339622,
+   "calls_per_fwd": 2.0,
+   "ms_per_token": 0.008087738281249998,
+   "calls_per_token": 0.828125,
+   "total_ms": 2.0704609999999994
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.018469462264151006,
+   "calls_per_fwd": 3.9622641509433962,
+   "ms_per_token": 0.007647511718750026,
+   "calls_per_token": 1.640625,
+   "total_ms": 1.9577630000000066
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseOrFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseOrFunctor<bool> >, std::array<char*, 3ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.017716169811320775,
+   "calls_per_fwd": 5.943396226415095,
+   "ms_per_token": 0.007335601562500009,
+   "calls_per_token": 2.4609375,
+   "total_ms": 1.8779140000000023
+  },
+  {
+   "name": "void at::native::mbtopk::gatherTopK<float, unsigned int, 2>(at::cuda::detail::TensorInfo<float const, unsigned int>, unsigned int, unsigned int, bool, unsigned int, unsigned int, at::cuda::detail::TensorInfo<float, unsigned int>, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, float*, unsigned int*, unsigned int*, unsigned int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.01618381132075472,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.006701109375000001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.7154840000000002
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::silu_kernel(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#5}::operator()() const::{lambda(c10::Half)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::silu_kernel(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#5}::operator()() const::{lambda(c10::Half)#1}, std::array<char*, 2ul>)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.01567328301886792,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.006489718749999999,
+   "calls_per_token": 1.65625,
+   "total_ms": 1.6613679999999997
+  },
+  {
+   "name": "void vllm::sm70_router::resolve_reference_rows_kernel<true, true>(float*, float const*, bool const*, int const*, float const*, long, long, int, float)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.015557679245283033,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.006441851562500006,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.6491140000000015
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::compare_scalar_kernel<float>(at::TensorIteratorBase&, at::native::(anonymous namespace)::OpType, float)::{lambda(float)#1}, std::array<char*, 2ul> >(int, at::native::compare_scalar_kernel<float>(at::TensorIteratorBase&, at::native::(anonymous namespace)::OpType, float)::{lambda(float)#1}, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.015314877358490585,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.006341316406250008,
+   "calls_per_token": 0.8203125,
+   "total_ms": 1.623377000000002
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> > const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.015291320754716993,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.006331562500000005,
+   "calls_per_token": 0.8203125,
+   "total_ms": 1.6208800000000012
+  },
+  {
+   "name": "void at_cuda_detail::cub::DeviceScanByKeyInitKernel<at_cuda_detail::cub::ReduceByKeyScanTileState<unsigned int, int, true>, at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long> >(at_cuda_detail::cub::ReduceByKeyScanTileState<unsigned int, int, true>, at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long>, std::iterator_traits<at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long> >::value_type*, unsigned int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.015233084905660384,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.006307449218750003,
+   "calls_per_token": 0.8203125,
+   "total_ms": 1.6147070000000008
+  },
+  {
+   "name": "_qwen38_fp16_row_gemv_kernel",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.015059999999999987,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.006235781249999995,
+   "calls_per_token": 1.2421875,
+   "total_ms": 1.5963599999999987
+  },
+  {
+   "name": "_gather_block_tables_kernel",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.014370830188679249,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.005950421875000001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.5233080000000003
+  },
+  {
+   "name": "_publish_round_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.014110745283018873,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.005842730468750002,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.4957390000000006
+  },
+  {
+   "name": "_update_eagle_draft_inputs_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.013905160377358486,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.005757605468749998,
+   "calls_per_token": 1.2421875,
+   "total_ms": 1.4739469999999995
+  },
+  {
+   "name": "_rejection_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.013427103773584912,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.005559660156250003,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.4232730000000007
+  },
+  {
+   "name": "_prepare_rope_positions_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.013282726415094342,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.005499878906250001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.4079690000000002
+  },
+  {
+   "name": "void at::native::(anonymous namespace)::CatArrayBatchedCopy_alignedK_contig<at::native::(anonymous namespace)::OpaqueType<4u>, unsigned int, 2, 128, 1, 16>(at::native::(anonymous namespace)::OpaqueType<4u>*, at::native::(anonymous namespace)::CatArrInputTensorMetadata<at::native::(anonymous namespace)::OpaqueType<4u>, unsigned int, 128, 1>, at::native::(anonymous namespace)::TensorSizeStride<unsigned int, 4u>, int, unsigned int)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.012893094339622643,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.005338546875000001,
+   "calls_per_token": 1.65625,
+   "total_ms": 1.3666680000000002
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<float> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<float> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<float> const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.012776047169811329,
+   "calls_per_fwd": 2.9716981132075473,
+   "ms_per_token": 0.005290082031250003,
+   "calls_per_token": 1.23046875,
+   "total_ms": 1.3542610000000008
+  },
+  {
+   "name": "_unroute_weighted_sum",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.01254395283018868,
+   "calls_per_fwd": 3.990566037735849,
+   "ms_per_token": 0.005193980468750001,
+   "calls_per_token": 1.65234375,
+   "total_ms": 1.3296590000000001
+  },
+  {
+   "name": "_publish_request_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.011348396226415088,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.004698945312499998,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.2029299999999994
+  },
+  {
+   "name": "_hc_combine_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.010633716981132076,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0044030234375000005,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.1271740000000001
+  },
+  {
+   "name": "_insert_resampled_kernel",
+   "group": "采样/输出头",
+   "ms_per_fwd": 0.01052142452830188,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.004356527343749997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.1152709999999992
+  },
+  {
+   "name": "Memcpy HtoD (Pinned -> Device)",
+   "group": "其它",
+   "ms_per_fwd": 0.010162528301886796,
+   "calls_per_fwd": 3.0377358490566038,
+   "ms_per_token": 0.004207921875000001,
+   "calls_per_token": 1.2578125,
+   "total_ms": 1.0772280000000003
+  },
+  {
+   "name": "triton_poi_fused_add_bitwise_and_bitwise_not_bitwise_or_ge_lt_mul_sub_0",
+   "group": "其它",
+   "ms_per_fwd": 0.009912462264150943,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.00410437890625,
+   "calls_per_token": 0.8203125,
+   "total_ms": 1.050721
+  },
+  {
+   "name": "void at_cuda_detail::cub::DeviceScanByKeyKernel<at_cuda_detail::cub::DeviceScanByKeyPolicy<at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long>, unsigned int, unsigned int, cuda::std::__4::plus<void> >::Policy900, at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long>, unsigned int*, unsigned int*, at_cuda_detail::cub::ReduceByKeyScanTileState<unsigned int, int, true>, cuda::std::__4::equal_to<void>, cuda::std::__4::plus<void>, at_cuda_detail::cub::NullType, int, unsigned int, unsigned int>(at_cuda_detail::cub::TransformInputIterator<unsigned int, at::native::mbtopk::BlockIdxToKey, at_cuda_detail::cub::CountingInputIterator<unsigned int, unsigned int>, long>, unsigned int*, unsigned int*, unsigned int*, at_cuda_detail::cub::ReduceByKeyScanTileState<unsigned int, int, true>, int, cuda::std::__4::equal_to<void>, cuda::std::__4::plus<void>, at_cuda_detail::cub::NullType, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.00962966981132076,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.003987285156250002,
+   "calls_per_token": 0.8203125,
+   "total_ms": 1.0207450000000005
+  },
+  {
+   "name": "_sort_topk_with_vocab_ties_kernel",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.009623358490566038,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.003984671875,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.020076
+  },
+  {
+   "name": "_prepare_ngram",
+   "group": "其它",
+   "ms_per_fwd": 0.009603641509433963,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0039765078125,
+   "calls_per_token": 0.41015625,
+   "total_ms": 1.017986
+  },
+  {
+   "name": "triton_poi_fused_add_unsqueeze_0",
+   "group": "其它",
+   "ms_per_fwd": 0.009468594339622632,
+   "calls_per_fwd": 3.990566037735849,
+   "ms_per_token": 0.0039205898437499965,
+   "calls_per_token": 1.65234375,
+   "total_ms": 1.003670999999999
+  },
+  {
+   "name": "void at::native::index_elementwise_kernel<128, 4, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<8> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<8> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1}>(long, at::native::gpu_index_kernel<at::native::index_kernel_impl<at::native::OpaqueType<8> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1}>(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>, at::native::index_kernel_impl<at::native::OpaqueType<8> >(at::TensorIteratorBase&, c10::ArrayRef<long>, c10::ArrayRef<long>)::{lambda(char*, char const*, long)#1} const&, bool)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.008797349056603777,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.0036426523437500012,
+   "calls_per_token": 0.8203125,
+   "total_ms": 0.9325190000000003
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.008769783018867926,
+   "calls_per_fwd": 4.0,
+   "ms_per_token": 0.0036312382812500005,
+   "calls_per_token": 1.65625,
+   "total_ms": 0.9295970000000001
+  },
+  {
+   "name": "_post_update_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.008278037735849057,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.003427625,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.877472
+  },
+  {
+   "name": "_prepare_batch_inputs_fused_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.007776877358490567,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0032201132812500004,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8243490000000001
+  },
+  {
+   "name": "void at::native::mbtopk::fill<unsigned int, unsigned int>(unsigned int*, unsigned int, unsigned int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.0076839339622641525,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031816289062500005,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8144970000000001
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.007675113207547168,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.003177976562499999,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8135619999999998
+  },
+  {
+   "name": "_clear_compact_rows_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.007663386792452827,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031731210937499988,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8123189999999997
+  },
+  {
+   "name": "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<4>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<4>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0076628113207547165,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031728828124999997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8122579999999999
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::AbsFunctor<float> >(at::TensorIteratorBase&, at::native::AbsFunctor<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::AbsFunctor<float> >(at::TensorIteratorBase&, at::native::AbsFunctor<float> const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.007660556603773584,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031719492187499997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8120189999999999
+  },
+  {
+   "name": "void (anonymous namespace)::softmax_warp_forward<float, float, float, 7, false, false>(float*, float const*, int, int, int, bool const*, int, bool)",
+   "group": "采样/输出头",
+   "ms_per_fwd": 0.007651613207547169,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.00316824609375,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.811071
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnOther_add<float>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnOther_add<float>, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.00764395283018868,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031650742187500002,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8102590000000001
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::FillFunctor<bool> >(at::TensorIteratorBase&, at::native::FillFunctor<bool> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::FillFunctor<bool> >(at::TensorIteratorBase&, at::native::FillFunctor<bool> const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.007642528301886786,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031644843749999976,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8101079999999994
+  },
+  {
+   "name": "_scatter_draft_tokens_kernel",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.007634009433962266,
+   "calls_per_fwd": 1.0,
+   "ms_per_token": 0.0031609570312500007,
+   "calls_per_token": 0.4140625,
+   "total_ms": 0.8092050000000002
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::FillFunctor<int>, std::array<char*, 1ul> >(int, at::native::FillFunctor<int>, std::array<char*, 1ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.007627754716981133,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031583671875000004,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8085420000000001
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0076155094339622606,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.0031532968749999985,
+   "calls_per_token": 1.2421875,
+   "total_ms": 0.8072439999999996
+  },
+  {
+   "name": "_dflash2_gdn_group_metadata_kernel",
+   "group": "注意力/GDN/QSA",
+   "ms_per_fwd": 0.007605905660377362,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031493203125000013,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.8062260000000003
+  },
+  {
+   "name": "_prepare_eagle_inputs_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.007531273584905656,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031184179687499983,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.7983149999999996
+  },
+  {
+   "name": "triton_poi_fused_repeat_0",
+   "group": "其它",
+   "ms_per_fwd": 0.007494415094339617,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0031031562499999974,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.7944079999999993
+  },
+  {
+   "name": "void (anonymous namespace)::ple_conv_add<__half, 5>(__half const*, __half*, __half const*, int const*, int const*, int const*, __half*, int, int, long, long, long)",
+   "group": "其它",
+   "ms_per_fwd": 0.007426999999999997,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0030752421874999988,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.7872619999999997
+  },
+  {
+   "name": "triton_poi_fused_add_bitwise_and_bitwise_or_ge_lt_mul_sub_0",
+   "group": "其它",
+   "ms_per_fwd": 0.006816320754716983,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.002822382812500001,
+   "calls_per_token": 1.2421875,
+   "total_ms": 0.7225300000000002
+  },
+  {
+   "name": "triton_poi_fused_bitwise_and_bitwise_not_bitwise_or_ge_lt_1",
+   "group": "其它",
+   "ms_per_fwd": 0.006382254716981129,
+   "calls_per_fwd": 3.0,
+   "ms_per_token": 0.002642652343749999,
+   "calls_per_token": 1.2421875,
+   "total_ms": 0.6765189999999998
+  },
+  {
+   "name": "void (anonymous namespace)::ple_gate_norm_kernel<false, 2048>(__half*, __half*, __half const*, __half const*, __half const*, unsigned int const*, unsigned int const*, __half const*, __half const*, __half const*, float)",
+   "group": "归一化",
+   "ms_per_fwd": 0.006124632075471696,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.002535980468749999,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.6492109999999998
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#3}::operator()() const::{lambda(c10::Half)#1}, std::array<char*, 2ul> >(int, at::native::sigmoid_kernel_cuda(at::TensorIteratorBase&)::{lambda()#2}::operator()() const::{lambda()#3}::operator()() const::{lambda(c10::Half)#1}, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.005553830188679244,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0022996328124999994,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.5887059999999998
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.005235650943396226,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.00216788671875,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.554979
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#7}::operator()() const::{lambda(float, bool)#1}, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::masked_fill_kernel(at::TensorIterator&, c10::Scalar const&)::{lambda()#1}::operator()() const::{lambda()#7}::operator()() const::{lambda(float, bool)#1}, std::array<char*, 3ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.005184886792452831,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.0021468671875000006,
+   "calls_per_token": 0.8203125,
+   "total_ms": 0.5495980000000001
+  },
+  {
+   "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<bool, at::native::func_wrapper_t<bool, at::native::or_kernel_cuda(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#12}::operator()() const::{lambda(bool, bool)#1}>, unsigned int, bool, 4, 4> >(at::native::ReduceOp<bool, at::native::func_wrapper_t<bool, at::native::or_kernel_cuda(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#12}::operator()() const::{lambda(bool, bool)#1}>, unsigned int, bool, 4, 4>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.005131990566037737,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0021249648437500004,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.5439910000000001
+  },
+  {
+   "name": "Memcpy DtoH (Device -> Pinned)",
+   "group": "其它",
+   "ms_per_fwd": 0.004746047169811324,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.0019651601562500013,
+   "calls_per_token": 0.8203125,
+   "total_ms": 0.5030810000000003
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> > const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.003863679245283015,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015998046874999984,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.4095499999999996
+  },
+  {
+   "name": "void dot_kernel<float, 128, 0, cublasDotParams<cublasGemvTensorStridedBatched<__half const>, cublasGemvTensorStridedBatched<float> > >(cublasDotParams<cublasGemvTensorStridedBatched<__half const>, cublasGemvTensorStridedBatched<float> >)",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.003813292452830188,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015789414062499997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.40420899999999993
+  },
+  {
+   "name": "Memset (Device)",
+   "group": "其它",
+   "ms_per_fwd": 0.003812650943396226,
+   "calls_per_fwd": 1.9811320754716981,
+   "ms_per_token": 0.00157867578125,
+   "calls_per_token": 0.8203125,
+   "total_ms": 0.404141
+  },
+  {
+   "name": "_postprocess_mamba_align_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.003673943396226415,
+   "calls_per_fwd": 0.14150943396226415,
+   "ms_per_token": 0.0015212421874999998,
+   "calls_per_token": 0.05859375,
+   "total_ms": 0.38943799999999995
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::binary_internal::MulFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::binary_internal::MulFunctor<bool> >, std::array<char*, 3ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.003668509433962264,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015189921875,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.388862
+  },
+  {
+   "name": "_preprocess_mamba_align_and_spec_replay_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.0036666037735849063,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015182031250000002,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.38866000000000006
+  },
+  {
+   "name": "void at::native::tensor_kernel_scan_innermost_dim<float, std::plus<float> >(float*, float const*, unsigned int, unsigned int, unsigned int, float, std::plus<float>)",
+   "group": "其它",
+   "ms_per_fwd": 0.0036661132075471677,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015179999999999992,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.3886079999999998
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#7}::operator()() const::{lambda(bool, int, int)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#7}::operator()() const::{lambda(bool, int, int)#1}, std::array<char*, 4ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.003652179245283018,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015122304687499996,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.3871309999999999
+  },
+  {
+   "name": "void reduce_1Block_kernel<float, 128, 7, cublasGemvTensorStridedBatched<float>, cublasGemvTensorStridedBatched<__half const>, cublasGemvTensorStridedBatched<__half> >(float const*, float, cublasGemvTensorStridedBatched<float>, int, float const*, float, cublasGemvTensorStridedBatched<__half const>, cublasGemvTensorStridedBatched<__half>, cublasPointerMode_t, cublasLtEpilogue_t, cublasGemvTensorStridedBatched<biasType<cublasGemvTensorStridedBatched<__half>::value_type, float>::type const>)",
+   "group": "稠密投影/GEMM",
+   "ms_per_fwd": 0.0036319811320754706,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0015038671874999996,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.3849899999999999
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnOther_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnOther_add<long>, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.003257839622641507,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0013489492187499991,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.3453309999999998
+  },
+  {
+   "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<int, long, unsigned int, 2, 2, -2>(at::cuda::detail::TensorInfo<int, unsigned int>, at::cuda::detail::TensorInfo<int const, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, int, int, unsigned int, long)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0031360188679245274,
+   "calls_per_fwd": 1.0,
+   "ms_per_token": 0.0012985078124999995,
+   "calls_per_token": 0.4140625,
+   "total_ms": 0.3324179999999999
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::AUnaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<float, float, bool, at::native::(anonymous namespace)::CompareEqFunctor<float> >, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.003002216981132077,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0012431054687500006,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.31823500000000016
+  },
+  {
+   "name": "_prepare_eagle_decode_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.0025367641509433966,
+   "calls_per_fwd": 1.0,
+   "ms_per_token": 0.0010503789062500002,
+   "calls_per_token": 0.4140625,
+   "total_ms": 0.26889700000000005
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::AbsFunctor<float>, std::array<char*, 2ul> >(int, at::native::AbsFunctor<float>, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0024734245283018885,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0010241523437500006,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.26218300000000017
+  },
+  {
+   "name": "_decode",
+   "group": "其它",
+   "ms_per_fwd": 0.002459754716981132,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0010184921875,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.260734
+  },
+  {
+   "name": "void at::native::mbtopk::computeBlockwiseKthCounts<unsigned int>(unsigned int*, short*, unsigned int, unsigned int, unsigned int*)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 0.0024120471698113204,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.00099873828125,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.255677
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::FillFunctor<bool>, std::array<char*, 1ul> >(int, at::native::FillFunctor<bool>, std::array<char*, 1ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0023282075471698126,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0009640234375000005,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.24679000000000012
+  },
+  {
+   "name": "_prepare_ple_short_conv_spec_metadata_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.0022601037735849056,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.00093582421875,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.239571
+  },
+  {
+   "name": "triton_poi_fused_add_0",
+   "group": "其它",
+   "ms_per_fwd": 0.002149405660377356,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0008899882812499991,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.22783699999999976
+  },
+  {
+   "name": "triton_poi_fused_0",
+   "group": "其它",
+   "ms_per_fwd": 0.002074811320754715,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0008591015624999993,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.21992999999999982
+  },
+  {
+   "name": "_scatter_compact_rows_kernel",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.001985056603773585,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0008219375000000001,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.21041600000000002
+  },
+  {
+   "name": "void at::native::unrolled_elementwise_kernel<at::native::FillFunctor<int>, std::array<char*, 1ul>, 4, TrivialOffsetCalculator<0, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::FillFunctor<int>, std::array<char*, 1ul>, TrivialOffsetCalculator<0, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0014178679245283013,
+   "calls_per_fwd": 0.9905660377358491,
+   "ms_per_token": 0.0005870859374999997,
+   "calls_per_token": 0.41015625,
+   "total_ms": 0.15029399999999993
+  },
+  {
+   "name": "_copy_kv_blocks_kernel",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.0005255377358490566,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 0.00021760546875,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.055707
+  },
+  {
+   "name": "_zero_kv_blocks_kernel",
+   "group": "其它",
+   "ms_per_fwd": 0.0004298867924528302,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 0.000178,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.045568
+  },
+  {
+   "name": "void vllm_fn_sm70::hc_p2p::hc_up_all4_gate_mix_h2048_kernel<false, false, false>(__half*, vllm_fn_sm70::PeerPtrs4, unsigned int*, long, __half const*, __half const*, __half const*, int, int)",
+   "group": "其它",
+   "ms_per_fwd": 0.0003033962264150943,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 0.00012562499999999998,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.032159999999999994
+  },
+  {
+   "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.00016392452830188683,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 6.787500000000001e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.017376000000000003
+  },
+  {
+   "name": "void at::native::reduce_kernel<128, 4, at::native::ReduceOp<float, at::native::func_wrapper_t<float, at::native::sum_functor<float, float, float>::operator()(at::TensorIterator&)::{lambda(float, float)#1}>, unsigned int, float, 4, 4> >(at::native::ReduceOp<float, at::native::func_wrapper_t<float, at::native::sum_functor<float, float, float>::operator()(at::TensorIterator&)::{lambda(float, float)#1}>, unsigned int, float, 4, 4>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 0.00013222641509433964,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 5.475e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.014016
+  },
+  {
+   "name": "void vllm_fn_sm70::hc_p2p::hc_combine_norm_standalone_kernel<2048>(__half const*, __half const*, __half const*, __half const*, __half*, __half*, int, bool, float)",
+   "group": "归一化",
+   "ms_per_fwd": 0.00011200000000000001,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 4.6375e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.011872
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<4, at::native::float16_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda(float)#1}, std::array<char*, 2ul> >(int, at::native::float16_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda(float)#1}, std::array<char*, 2ul>)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 7.39622641509434e-05,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 3.0625e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.00784
+  },
+  {
+   "name": "triton_poi_fused_add_all_reduce_0",
+   "group": "通信 all-reduce",
+   "ms_per_fwd": 6.70188679245283e-05,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 2.775e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.007104
+  },
+  {
+   "name": "void at::native::vectorized_gather_kernel<16, long>(char*, char*, long*, int, long, long, long, long, bool)",
+   "group": "规划/索引/拷贝",
+   "ms_per_fwd": 4.0754716981132075e-05,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 1.6875e-05,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.00432
+  },
+  {
+   "name": "vllm_fn_sm70::hc_p2p::hc_split_silu_h256_kernel(__half*, __half*, __half const*, int, int)",
+   "group": "专家 MoE",
+   "ms_per_fwd": 2.3245283018867926e-05,
+   "calls_per_fwd": 0.009433962264150943,
+   "ms_per_token": 9.625e-06,
+   "calls_per_token": 0.00390625,
+   "total_ms": 0.002464
+  },
+  {
+   "name": "Memcpy HtoD (Pageable -> Device)",
+   "group": "其它",
+   "ms_per_fwd": 1.964150943396226e-05,
+   "calls_per_fwd": 0.018867924528301886,
+   "ms_per_token": 8.132812499999999e-06,
+   "calls_per_token": 0.0078125,
+   "total_ms": 0.0020819999999999996
+  }
+ ],
+ "groups_per_fwd": {
+  "专家 MoE": {
+   "ms": 11.074374377358492,
+   "calls": 684.1981132075472
+  },
+  "注意力/GDN/QSA": {
+   "ms": 1.196668830188678,
+   "calls": 118.98113207547169
+  },
+  "通信 all-reduce": {
+   "ms": 1.077939339622642,
+   "calls": 105.19811320754717
+  },
+  "归一化": {
+   "ms": 0.41671603773585014,
+   "calls": 91.22641509433963
+  },
+  "其它": {
+   "ms": 1.0584671415094349,
+   "calls": 153.21698113207546
+  },
+  "稠密投影/GEMM": {
+   "ms": 0.2839156603773584,
+   "calls": 30.754716981132077
+  },
+  "采样/输出头": {
+   "ms": 0.11115420754716983,
+   "calls": 2.9716981132075473
+  },
+  "规划/索引/拷贝": {
+   "ms": 0.49034525471698126,
+   "calls": 94.4622641509434
+  }
+ },
+ "annotation_prefixes": [
+  "## Call CompiledFxGraph f3aiugbusgispx6l",
+  "## Call CompiledFxGraph f3w7b6u63j35pkqy",
+  "## Call CompiledFxGraph f53myu75b3lnrzqa",
+  "## Call CompiledFxGraph f76stee36siw23nx",
+  "## Call CompiledFxGraph fbjetx4j33kwvyss",
+  "## Call CompiledFxGraph fd3bmgjm2ynfhsxk",
+  "## Call CompiledFxGraph fezwb3yhdehatgvu",
+  "## Call CompiledFxGraph fi37ftf54dngvqdf",
+  "## Call CompiledFxGraph fik2shbr56uodsiz",
+  "## Call CompiledFxGraph fjnmjn43mj775hw4",
+  "## Call CompiledFxGraph fle53i3rp477hshv",
+  "## Call CompiledFxGraph flxf2ujkagzwand3",
+  "## Call CompiledFxGraph fntexon3jxjoofsq",
+  "## Call CompiledFxGraph fnxwa2t77n5dcfaw",
+  "## Call CompiledFxGraph fsi4f2hyg7e4vajg",
+  "## Call CompiledFxGraph fupgqa7xfkesx2z5",
+  "## Call CompiledFxGraph fwyaeha4yj52tswa",
+  "execute_context_0(0)_generation_0(0)",
+  "execute_context_0(0)_generation_1(5)",
+  "execute_context_1(87)_generation_0(0)"
+ ]
+}

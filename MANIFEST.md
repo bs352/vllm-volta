@@ -16,8 +16,8 @@
 
 ## 扩展
 
-- 名称/版本：`gguf_skinny_sm70` v0.20.0（`ext/setup.py`）
-- 源码：`ext/src/`（11 个头/源文件；`lattice_codebooks.h` 来自 gguf-py/llama.cpp MIT，`LICENSE.v100-skinny` 为 vendored v100-skinny MIT notice）
+- 名称/版本：`gguf_skinny_sm70` v0.22.0（`ext/setup.py`）
+- 源码：`ext/src/`（12 个头/源文件；`lattice_codebooks.h` 来自 gguf-py/llama.cpp MIT，`LICENSE.v100-skinny` 为 vendored v100-skinny MIT notice）
 - 构建：`./build-ext.sh`（`TORCH_CUDA_ARCH_LIST=7.0`）；ABI 需匹配引擎 Python 3.12 / torch 2.10.0+cu128
 - 交付：仅源码，不包含预编译 `.so`
 
@@ -39,6 +39,8 @@
 | 20-lattice-skinny | IQ3_XXS/IQ3_S canonical 直读 w13_silu | `ef8397e339de721667d156915eb52f7c` |
 | 21-lattice-down | IQ3 type21 down 单投影内核 | `7a5f6d851292a1eda56889f6e1d4f936` |
 | 22-lattice-prefill | IQ3 预填 macro-kernel（canonical lattice + 混合层 QPN down） | `44ef9f49dd6ae3cfbc73953cf7570128` |
+| 23-concurrency-m-gates（可选） | 两路并发 M 门槛放宽（草稿 top1 M=2/3、小形状稠密 affine M≤10） | `fcb890da0c615d537146c76be7064b50` |
+| 24-q6k-hmma-lm-head（可选） | Q6_K lm_head 的 HMMA（Tensor Core）GEMV，M≥2（需 ext v0.22.0） | `4add02196145b6fa3dd4550742458c4a` |
 
 注：补丁 md5 为公开仓库整理后的值；与内部开发快照的差异仅来自补丁头部/注释中的私有路径、主机标签与备份名改写（未改变实际代码改动与 hunk 行数）。
 
@@ -56,6 +58,10 @@
 - **IQ3_XXS v20（`results/iq3-prefill-quick9103.json`、`results/iq3-prefill-full9104.json`）**：ext v0.20 + patches 05..22 + 视觉塔 + MTP4；KV **422,189**（不变）；chat `2`；视觉 smoke 7/42；`errors=[]`；8K 预填 trace 1.279 s / 6,285 tok/s（kernel 1,185.2 ms；prefill 中 canonical lattice/Lut4 归零）；full 冷预填 8K/64K/128K/185K 6,226/6,056/5,846/5,465 tok/s，2×128K 3,362 tok/s（TTFT 中位 37.845 s）、干扰长解码 77.45/71.92、并发预填 4,166/4,210；decode trace kernel 16.25 ms/步。
 - **三方同窗口（`results/threeway-1226/`）**：IQ4 / IQ3 v20 / NVFP4 冷预填与解码、短输出全部 `errors=[]`；中位数见根目录 README。2×128K 预填 IQ4 3,498 / IQ3 3,421 / NVFP4 3,043 tok/s；IQ3 短输出 213.6–264.2 tok/s。
 - **IQ3 上下文长度（`results/iq3-ctxlen-w8-w10/`）**：同配置仅调 `max-model-len`。带视觉塔：435K 启动成功、prompt 426,117 双 seed 各 3/3 口令 + 7/42，440K 差 0.03 GiB 启动失败；纯文本：500K 启动成功、prompt 490,875 双 seed 各 3/3，512K 差约 12.7k token。默认启动配置仍保持 262144。
+
+- **两路并发 decode（可选 patch 23 + 24，2026-12-28/29，`results/conc-1228/`）**：IQ4_XS 2× V100 16G（150W）、带视觉塔、256K、MTP4，patches 05..19 为基线。2×45K 稳态两路步内核：基线 22.07 → +23 **20.85** → +24 **19.75 ms/步**（−5.6% / −5.3%，累计 −10.6%）；lm_head 2.58 → 2.02 ms/步，单路目标头 0.64 → 0.50。代价：patch 24 每 rank 多占 136MB，KV 池 289,738 → 281,459（util 0.92→0.93；0.92 下 256K 视觉配置启动失败）。
+  同机纯文本 196K 对比（各 6 轮）：NVFP4 vs IQ4+23+24 — 1×8K 239.4 / 220.3，1×128K 214.5 / 228.1，2×45K 单路 157.9 / 143.7、聚合 255.4 / 236.8，两路稳态内核 18.87 / 20.04 ms/步。IQ3_XXS + 23：2×45K 聚合 194.0 → 205.4。各轮 `errors=[]`。
+  口径：quick 吞吐受 MTP 接受长度整轮波动影响（p23 那两次 2.76，其余 2.53–2.55），并发收益以稳态两路步内核为准。未纳入默认补丁集。
 
 ## 复现说明
 

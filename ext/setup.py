@@ -15,7 +15,7 @@ from torch.utils.cpp_extension import CUDAExtension, BuildExtension
 
 setup(
     name="gguf_skinny_sm70",
-    version="0.20.0",
+    version="0.22.0",
     ext_modules=[
         CUDAExtension(
             name="gguf_skinny_sm70",

@@ -1,0 +1,85 @@
+# 24 · Q6_K lm_head 的 HMMA（Tensor Core）GEMV，M>=2（skinny 扩展 v0.22.0+）
+# 前置: ext/ v0.22.0+（含 skinny_gguf_q6k_hmma_gemv_sm70）；旧扩展自动回退到 patch 13 路径。
+# 背景: 并发时目标头是 M=5×路数。skinny GEMV 的 dp4a 指令数随 M 线性涨（150W 持续态，全词表分片：M=5 995µs、
+#       M=8 1378µs），patch 13/23 因此把 M>5 交回 ggml MMQ（M=10 1861µs）。sm_70 只有 m8n8k4 的 fp16 HMMA，
+#       新内核把 6-bit 权重解码成 fp16 片段直接喂 Tensor Core，耗时基本不随 M 变。
+# 做法: (1) lm_head 权重加载完后生成一份 16B 对齐的填充副本 [N,1792]（每 210B 块补到 224B；只在这里生成，
+#           decode 路径里不分配显存，避免撞上 CUDA graph 捕获）；
+#       (2) 目标头 GEMV：M>=2 走 HMMA；M=1 与草稿 top1 不变（已在存储下限；HMMA top1 在引擎里 M=2 反而慢）。
+# 实测(双卡机 lab, 2×45K 稳态两路步, 目标头内核 ms/步): ggml mul_mat_q6_K 1.18 → q6k_hmma 0.63；单路 M=5 见总账。
+#       代价：每 rank 多占 136MB，KV 池变小（256K 视觉配置需把 --gpu-memory-utilization 提到 0.93 才能启动）。
+# 数值: 行 scale 折进 fp16 权重片段（相对舍入 2^-11），对 exact 的最大相对偏差 2.2e-3（ggml 自身的 q8 x 量化是 2.4e-2），
+#       M=1..10 argmax 全等（单测 test-q6k-hmma）。
+# 风险: 中低。仅 Q6_K、K=2048、[N,1680] 的 lm_head 形状启用；KV 池约 -3%。
+# CHECK: vllm/model_executor/layers/quantization/gguf.py::_skinny_q6k_hmma_pad_build
+# CHECK: vllm/model_executor/layers/quantization/gguf.py::_SKINNY_Q6K_HMMA_GEMV_OP(x, pad)
+--- a/vllm/model_executor/layers/quantization/gguf.py
++++ b/vllm/model_executor/layers/quantization/gguf.py
+@@ -96,7 +96,30 @@
+ 
+ _skinny_q6k_load_ext()
+ 
++# qwen4-sm70 patch 24: tensor-core (HMMA) Q6_K LM-head GEMV for M >= 2 (ext
++# v0.22.0+; absent on older builds, which keep the patch 13 path). The HMMA kernel
++# reads each 210 B block out of a 224 B slot, so the LM-head shard gets a padded
++# [N, 1792] copy, built once when the weights are loaded. Never build it here: the
++# first call may sit inside a CUDA graph capture.
++_SKINNY_Q6K_HMMA_GEMV_OP = None
++if _SKINNY_Q6K_GEMV_OP is not None:
++    _SKINNY_Q6K_HMMA_GEMV_OP = getattr(
++        torch.ops.gguf_skinny_sm70, "skinny_gguf_q6k_hmma_gemv_sm70", None
++    )
++_SKINNY_Q6K_PAD_CACHE: dict[int, torch.Tensor] = {}
+ 
++
++def _skinny_q6k_hmma_pad_build(raw: torch.Tensor) -> None:
++    """Padded copy of a Q6_K [N, 1680] shard for the HMMA kernel (no-op otherwise)."""
++    if _SKINNY_Q6K_HMMA_GEMV_OP is None or (
++        raw.dim() != 2 or raw.shape[1] != 1680 or raw.dtype != torch.uint8
++    ):
++        return
++    pad = torch.nn.functional.pad(raw.view(-1, 8, 210), (0, 14)).view(-1, 1792)
++    _SKINNY_Q6K_PAD_CACHE.clear()
++    _SKINNY_Q6K_PAD_CACHE[raw.data_ptr()] = pad
++
++
+ class GGUFConfig(QuantizationConfig):
+     """Config class for GGUF."""
+ 
+@@ -289,7 +312,10 @@
+         _SKINNY_Q6K_GEMV_OP is not None
+         and qweight_type == int(WeightType.Q6_K)
+         and x.dim() == 2
+-        and x.shape[0] == 5
++        and (
++            x.shape[0] == 5
++            or (2 <= x.shape[0] <= 10 and _SKINNY_Q6K_HMMA_GEMV_OP is not None)
++        )
+         and x.shape[1] == 2048
+         and x.dtype == torch.float16
+         and x.is_cuda
+@@ -300,7 +326,14 @@
+         and qweight.is_contiguous()
+         and qweight.is_cuda
+     ):
+-        return _SKINNY_Q6K_GEMV_OP(x, qweight)
++        # gguf-lab patch 24: M >= 2 takes the HMMA kernel when the padded copy from
++        # load exists (M=10: 0.63 ms vs ggml MMQ 1.18 ms per step in the engine).
++        # M=1 and the draft top1 stay where they are: already at the memory floor.
++        pad = _SKINNY_Q6K_PAD_CACHE.get(qweight.data_ptr())
++        if _SKINNY_Q6K_HMMA_GEMV_OP is not None and pad is not None:
++            return _SKINNY_Q6K_HMMA_GEMV_OP(x, pad)
++        if x.shape[0] == 5:
++            return _SKINNY_Q6K_GEMV_OP(x, qweight)
+     # there is no need to call any kernel for fp16/bf16
+     if qweight_type in UNQUANTIZED_TYPES:
+         return x @ qweight.T
+@@ -1477,6 +1510,8 @@
+             else None
+         )
+         super().process_weights_after_loading(layer)
++        # gguf-lab patch 24: padded copy of a Q6_K shard for the HMMA LM-head kernel.
++        _skinny_q6k_hmma_pad_build(layer.qweight.detach())
+         if self.canonical_lm_head and self.canonical_projections:
+             assert self.lm_head_capability is not None
+             # Q4_K keeps its faster raw M1 route. The calibrated Q6_K head
