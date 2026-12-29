@@ -5190,6 +5190,7 @@ void skinny_gguf_moe_lattice_prefill_qpn_down_sm70(
 #include "skinny_gguf_hc_sm70.cuh"
 #include "skinny_gguf_q6k_sm70.cuh"
 #include "skinny_gguf_q6k_hmma_sm70.cuh"
+#include "skinny_gguf_affine_wmma_sm70.cuh"
 #include "skinny_gguf_affine_sm70.cuh"
 #include "skinny_gguf_affine_q8dp4a_sm70.cuh"
 #include "skinny_gguf_qsa_prep_sm70.cuh"
@@ -5290,6 +5291,13 @@ TORCH_LIBRARY_FRAGMENT(TORCH_EXTENSION_NAME, m) {
   m.def("skinny_gguf_q6k_top1_sm70(Tensor x, Tensor raw, int vocab_start, "
         "int valid_rows) -> (Tensor, Tensor)");
   m.def("skinny_gguf_q6k_hmma_gemv_sm70(Tensor x, Tensor raw) -> Tensor");
+  m.def("skinny_gguf_affine_wmma_sm70(Tensor x, Tensor codes, Tensor stats, int bits, "
+        "int group, int logical_n) -> Tensor");
+  m.def("skinny_gguf_affine_wmma_out_sm70(Tensor out, Tensor x, Tensor codes, Tensor stats, "
+        "int bits, int group) -> ()");
+  m.def("skinny_gguf_hc_down_wmma_sm70(Tensor xn, Tensor down_w, bool use_combine) "
+        "-> (Tensor, Tensor)");
+  m.def("skinny_gguf_hc_up_wmma_sm70(Tensor xn, Tensor lora, Tensor up_w) -> Tensor");
   m.def("skinny_gguf_affine_gemv_out_sm70(Tensor out, Tensor x, Tensor codes, "
         "Tensor stats, int bits, int group_size) -> ()");
   m.def("skinny_gguf_affine_q8dp4a_m5_sm70(Tensor x, Tensor codes, Tensor stats, "
@@ -5336,6 +5344,14 @@ TORCH_LIBRARY_IMPL(TORCH_EXTENSION_NAME, CUDA, m) {
          &gguf_skinny_q6k_sm70::skinny_gguf_q6k_top1_sm70);
   m.impl("skinny_gguf_q6k_hmma_gemv_sm70",
          &gguf_skinny_q6k_hmma_sm70::skinny_gguf_q6k_hmma_gemv_sm70);
+  m.impl("skinny_gguf_affine_wmma_sm70",
+         &gguf_skinny_affine_wmma_sm70::skinny_gguf_affine_wmma_sm70);
+  m.impl("skinny_gguf_affine_wmma_out_sm70",
+         &gguf_skinny_affine_wmma_sm70::skinny_gguf_affine_wmma_out_sm70);
+  m.impl("skinny_gguf_hc_down_wmma_sm70",
+         &gguf_skinny_hc_sm70::skinny_gguf_hc_down_wmma_sm70);
+  m.impl("skinny_gguf_hc_up_wmma_sm70",
+         &gguf_skinny_hc_sm70::skinny_gguf_hc_up_wmma_sm70);
   m.impl("skinny_gguf_affine_gemv_out_sm70",
          &gguf_skinny_affine_sm70::skinny_gguf_affine_gemv_out_sm70);
   m.impl("skinny_gguf_affine_q8dp4a_m5_sm70",

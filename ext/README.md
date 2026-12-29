@@ -15,6 +15,7 @@
 | `src/skinny_gguf_hc_sm70.cuh` | Qwen4 HyperConnection 解码投影融合（H=2048/HC=4/rank=256，M=1..10） |
 | `src/skinny_gguf_q6k_sm70.cuh` | Q6_K lm_head GEMV 与 fused top1（M=1..10，dp4a） |
 | `src/skinny_gguf_q6k_hmma_sm70.cuh` | Q6_K lm_head GEMV 的 Tensor Core 版（M≥2，patch 24） |
+| `src/skinny_gguf_affine_wmma_sm70.cuh` | 稠密 affine 投影的 Tensor Core GEMM（M≤16，patch 26），吃 TurboMind prepared 布局 |
 | `src/skinny_gguf_affine_sm70.cuh` | Q8_0/Q5_K prepared affine GEMV（M≤5 快路，支持 strided 输出） |
 | `src/skinny_gguf_affine_q8dp4a_sm70.cuh` | 实验性 Q8_0/Q5_K M=5 dp4a GEMV（未纳入推荐链） |
 | `src/skinny_gguf_qsa_prep_sm70.cuh` | QSA INT8 准备融合（GemmaRMSNorm + MRoPE + cache 量化写出） |
@@ -53,6 +54,8 @@ python3 ext/smoke_cpu.py       # CPU 冒烟
 | `skinny_gguf_hc_up_gate_mix_sm70(xn, lora, up_w)` | v12 | HC up 投影 + gate_mix；返回 fp16 [M,2048] |
 | `skinny_gguf_q6k_gemv_sm70(x, raw)` | v13 | Q6_K GEMV（x [M,2048]，raw uint8 [N,1680]，M=1..10） |
 | `skinny_gguf_q6k_top1_sm70(x, raw, vocab_start, valid_rows)` | v13 | Q6_K GEMV + argmax 融合（带 padding 屏蔽；并列取最小行号） |
+| `skinny_gguf_hc_down_wmma_sm70(xn, down_w, use_combine)` / `skinny_gguf_hc_up_wmma_sm70(xn, lora, up_w)` | v23 | HC 混合器的 WMMA 版（patch 25）：权重须为 fp16 准备态，M=1..16，耗时与 M 基本无关；down 沿 K 切 8 片、最后到达的块定序求和 |
+| `skinny_gguf_affine_wmma_sm70(x, codes, stats, bits, group, logical_n)` / `..._out_sm70(out, ...)` | v23 | 稠密 affine GEMM（patch 26）：prepared codes/stats 原位解量化，K≤2048 且为 32 的倍数，M=1..16，零额外显存；只应在 Npad=2048（M≤16）与 Npad=4608（M≤5）启用 |
 | `skinny_gguf_q6k_hmma_gemv_sm70(x, raw)` | v22 | Q6_K GEMV，FP16 HMMA（x [M,2048]，raw uint8 [N,1792] 填充布局，M=1..10）；对 exact 的相对偏差 2e-3，M=1 与小分片上不比 dp4a 版快 |
 | `skinny_gguf_affine_gemv_sm70(x, codes, stats, bits, group_size, logical_n)` | v15 | prepared affine GEMV（bits 8/5，group 32；M=1..10；M=5 且 Npad≥2048 走 C=2 双列） |
 | `skinny_gguf_affine_gemv_out_sm70(out, x, codes, stats, bits, group_size)` | v15 | 同上，写入 strided 目标切片 |

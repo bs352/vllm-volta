@@ -1,0 +1,143 @@
+# 26 · 稠密 Q8_0 投影的 WMMA（Tensor Core）GEMM，M<=16（skinny 扩展 v0.23.0+）
+# 前置: ext/ v0.23.0+（含 skinny_gguf_affine_wmma_{sm70,out_sm70}）；旧扩展没有该算子时自动回退到 patch 15/23 路径。
+# 背景: 两路并发（M=10）时 N=2048 的稠密投影（attn_output、ssm_out，每步 40 次）回退到 TurboMind 的解量化 GEMM，
+#       它在 N=2048 上只开 16 个 CTA，独立跑 19.9us、步内 trace 21.4us，约为存储下限的 2 倍；单路 M<=5 走的 dp4a GEMV
+#       耗时随 M 线性涨（N=2048：M=1 7.9us、M=5 10.6us、M=10 24.7us）。
+# 做法: 新内核直接吃 TurboMind prepared 布局的 codes+stats（不另外准备权重、不占额外显存）：每块 16 个 warp 负责
+#       一个 32 行 tile，把该 tile 的全部权重加载在第一条 mma 之前发出，在寄存器里解量化成 fp16 片段喂
+#       mma.m8n8k4，FP32 累加；x 暂存到共享内存一次，16 路部分和在块内共享内存归约（没有 splitK 之后的 reduce 内核）。
+#       权重只读一次、同时供所有 token 行使用，所以耗时基本不随 M 变。
+# 实测(双卡机, 独立持续态, us/次, 新核 / 现役路径):
+#       N=2048 K=2048 Q8_0   M=1   6.5 /  7.9 (dp4a GEMV)     M=5   7.6 / 10.6 (dp4a GEMV)
+#                           M=10 10.1 / 19.9 (TurboMind)     M=16 11.2 / 19.1 (TurboMind)
+#       N=4608 K=2048 Q8_0   M=1  20.0 / 23.7 (TurboMind)     M=5  22.1 / 23.1 (TurboMind)；M=10 27.2 / 26.0，不启用
+#       两路每步预估节省 0.42ms（按独立跑比值折算到步内 trace）~ 0.45ms（朴素），来自 attn_output×12 + ssm_out×28；
+#       单路 M=5 约 0.13ms/步。
+# 不启用: Q5_K（attn_qkv_gate，N=6144）：解码指令数约为 Q8_0 的 2 倍，M=10 为 35.2us，输给 TurboMind 27.9us；
+#       Npad<=1024 的小形状保留 dp4a GEMV（attn_k M=1：3.2 vs 5.4us）。
+# 数值: 码与系数在 fp16 里精确（+1024 魔数、减 1024、一次 fma），只多一次权重的 fp16 舍入（相对 2^-11）。
+#       对 exact 解量化 FP32 矩阵乘的最大 |误差| / 平均 |输出| 为 1.6e-3 ~ 4.8e-3，与引擎自身对 exact 的偏差逐项相同
+#       （都被 fp16 输出分辨率限制）；与「x @ fp16(W) 再存 fp16」相比，最差 0.53 ulp，只有个别末位不同。
+# 风险: 低。只按形状表分派（decoder 8、K=2048、Npad=2048 的 M<=16，Npad<=4608 的 M<=5），其余路径不变；
+#       每块固定 16 warp、动态共享内存 16*(K+16)*2 字节（K=2048 为 64KB），每 SM 一个块。K 上限 2048（算子内检查）。
+# 验证: scripts/vllm-volta/tests/test-affine-wmma.py（真实 GGUF 权重经引擎自己的 GGUFPreparedProjection 打包，
+#       对照引擎结果与 exact 解量化，M=1/2/5/8/10/16，含 Npad>逻辑行数、K=96/160/768 的边界；--bench 出计时表）。
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind.py::_SKINNY_AFFINE_WMMA_OUT_OP
+# CHECK: vllm/model_executor/layers/quantization/gguf_turbomind.py::_AFFINE_WMMA_SHAPES = {8: ((2048, 2048, 16), (2048, 4608, 5))}
+--- a/vllm/model_executor/layers/quantization/gguf_turbomind.py
++++ b/vllm/model_executor/layers/quantization/gguf_turbomind.py
+@@ -91,7 +91,91 @@
+ 
+ _skinny_affine_load_ext()
+ 
++# qwen4-sm70 patch 26: tensor-core (HMMA) dense affine GEMM for M<=16 on the same prepared
++# Q8_0 weights (ext v0.23.0+; absent on older builds, which keep the paths below). One
++# block of 16 warps streams a 32-row tile of the weight once -- every weight load of the
++# tile is issued before the first mma -- and feeds it to all token rows, so unlike the
++# dp4a GEMV and TurboMind's dequant GEMM the cost barely moves with M.
++_SKINNY_AFFINE_WMMA_OUT_OP = None
++if _SKINNY_AFFINE_OUT_OP is not None:
++    _SKINNY_AFFINE_WMMA_OUT_OP = getattr(
++        torch.ops.gguf_skinny_sm70, "skinny_gguf_affine_wmma_out_sm70", None
++    )
++# Shapes where it beats the path the engine takes today (M<=5 on Npad<=2048: the dp4a GEMV;
++# otherwise TurboMind): {decoder: [(K, Npad, max M), ...]}. Standalone, sustained, on the target host
++# 150 W cap, us per call (wmma / incumbent), see tests/test-affine-wmma.py:
++#   Q8_0 K=2048 Npad=2048 (attn_output, ssm_out)  M=1  6.5 / 7.9   M=5  7.6 / 10.6
++#                                                 M=10 10.1 / 19.9  M=16 11.2 / 19.1
++#   Q8_0 K=2048 Npad=4608 (attn q|k|v)            M=1  20.0 / 23.7  M=5  22.1 / 23.1
++#                                                 M=10 27.2 / 26.0: not used
++# Not used: Q5_K K=2048 Npad=6144 (qkv_gate) loses at every M (35.2 vs 27.9 at M=10: its
++# decode is twice the instructions); Npad<=1024 shapes keep the dp4a GEMV (3.2 vs 5.4 us).
++_AFFINE_WMMA_SHAPES = {8: ((2048, 2048, 16), (2048, 4608, 5))}
+ 
++
++def _skinny_affine_wmma(
++    rows: torch.Tensor,
++    codes: torch.Tensor,
++    stats: torch.Tensor,
++    decoder: int,
++    group: int,
++    logical_size: int,
++    out: torch.Tensor | None = None,
++) -> torch.Tensor | None:
++    """patch 26: tensor-core GEMM into `out` (allocated here when None); None = not taken."""
++    if _SKINNY_AFFINE_WMMA_OUT_OP is None or group != 32:
++        return None
++    if decoder not in _AFFINE_WMMA_SHAPES:
++        return None
++    if (
++        rows.dtype != torch.float16
++        or not rows.is_cuda
++        or not rows.is_contiguous()
++        or rows.dim() != 2
++        or rows.data_ptr() % 16
++    ):
++        return None
++    m, k = rows.shape
++    if (
++        codes.dtype != torch.int32
++        or codes.dim() != 2
++        or not codes.is_contiguous()
++        or codes.device != rows.device
++        or stats.dim() != 2
++        or not stats.is_contiguous()
++        or stats.device != rows.device
++    ):
++        return None
++    groups, n_pad = stats.shape
++    if (
++        m < 1
++        or k != groups * 32
++        or not any(
++            k == wk and n_pad == wn and m <= wm
++            for wk, wn, wm in _AFFINE_WMMA_SHAPES[decoder]
++        )
++    ):
++        return None
++    if decoder == 8 and not (
++        stats.dtype == torch.int32 and codes.numel() * 4 == k * n_pad
++    ):
++        return None
++    if logical_size <= 0 or logical_size > n_pad:
++        return None
++    if out is None:
++        out = torch.empty((m, logical_size), dtype=rows.dtype, device=rows.device)
++    elif not (
++        out.dtype == torch.float16
++        and out.shape[0] == m
++        and out.dim() == 2
++        and out.stride(1) == 1
++        and out.shape[1] == logical_size
++    ):
++        return None
++    _SKINNY_AFFINE_WMMA_OUT_OP(out, rows, codes, stats, decoder, group)
++    return out
++
++
+ def _skinny_affine_eligible(
+     rows: torch.Tensor,
+     codes: torch.Tensor,
+@@ -245,6 +329,10 @@
+         )
+         if gemv is not None:
+             return gemv.reshape(*x.shape[:-1], logical_size)
++        # qwen4-sm70 patch 26: measured shapes only (see _AFFINE_WMMA_SHAPES)
++        wmma = _skinny_affine_wmma(rows, codes, stats, decoder, group_size, logical_size)
++        if wmma is not None:
++            return wmma.reshape(*x.shape[:-1], logical_size)
+     output = torch.empty((rows.shape[0], output_size), dtype=x.dtype, device=x.device)
+     if _supports_band(rows.shape[0], blas_bands):
+         # The already prepared shared scratch is internal to this op. Passing
+@@ -390,6 +478,11 @@
+             rows, c, s, family, decoder, group
+         ):
+             _SKINNY_AFFINE_OUT_OP(destination, rows, c, s, decoder, group)
++        elif family == 0 and (
++            _skinny_affine_wmma(rows, c, s, decoder, group, logical_size, destination)
++            is not None
++        ):  # qwen4-sm70 patch 26
++            pass
+         elif family == 0:
+             torch.ops._C.gguf_affine_gemm_sm70_out(
+                 destination, rows, c, s, decoder, k_ld, q_ld, group

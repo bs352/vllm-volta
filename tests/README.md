@@ -28,6 +28,8 @@ export VLLM_SITE_PACKAGES=/path/to/qwen4-lab/site-packages
 | `test-q6k-gemv.py` | Q6_K GEMV 对 ggml 参考 + 计时 | `python3 tests/test-q6k-gemv.py "$EXT_SO"` |
 | `test-q6k-top1.py` | Q6_K fused top1 对 GEMV+max | `python3 tests/test-q6k-top1.py "$EXT_SO"` |
 | `test-q6k-hmma.py` | Q6_K HMMA（Tensor Core）GEMV 对 exact 解量化，M=1..10（patch 24） | `python3 tests/test-q6k-hmma.py "$EXT_SO"` |
+| `test-hc-wmma.py` | HC WMMA 融合核对引擎 M>5 的回退路径，M=1..16（patch 25） | `python3 tests/test-hc-wmma.py "$EXT_SO" [含 dp4a 核的 .so] [bench]` |
+| `test-affine-wmma.py` | 稠密 affine WMMA GEMM 对 exact 与引擎路径（真实 IQ4_XS 权重形状，bits 8/5） | `python3 tests/test-affine-wmma.py "$EXT_SO" <IQ4 GGUF 分片...> [--bench]` |
 | `test-affine-gemv.py` | Q8_0/Q5_K affine GEMV 对引擎 GEMM | `python3 tests/test-affine-gemv.py "$EXT_SO"` |
 | `test-affine-out.py` | affine strided out 逐位一致 | `python3 tests/test-affine-out.py "$EXT_SO"` |
 | `test-affine-dp4a.py` | 实验性 dp4a M=5 内核（未纳入推荐链） | `python3 tests/test-affine-dp4a.py "$EXT_SO"` |

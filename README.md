@@ -28,6 +28,7 @@
   - IQ3_XXS：在上一行基础上追加 `20 21 22`（依赖 ext v0.20.0 的 lattice 解码/预填算子）
   - 可选 `23`（两路并发 decode）：追加在上述任一组合之后；只放宽 M 门槛，不依赖新的扩展算子。IQ4 实测 2×45K 稳态内核 −5.6%，IQ3 2×45K 聚合 +5.9%
   - 可选 `24`（并发 decode 第二步，依赖 ext v0.22.0）：追加在 `23` 之后；Q6_K lm_head 在 M≥2 时走 Tensor Core 内核。IQ4 实测再 −5.3%（累计 −10.6%），代价是每 rank 多占 136MB 显存
+  - 可选 `25 26`（稠密块的 Tensor Core 内核，依赖 ext v0.23.0）：`25` 依赖 `12`、`26` 依赖 `15`；HC 融合核改 M=2..16 走 WMMA，N=2048 的稠密 Q8_0 投影 M≤16 走原位解量化 GEMM。IQ4 实测两路再 −6.6%、单路 −2.7%，不占额外显存
 
 | 补丁 | 类型 | 依赖/接入点 |
 |---|---|---|
@@ -47,6 +48,8 @@
 | 22 | 引擎 + 扩展 | 依赖 patch 20/21 与 ext v0.20.0 的 lattice 预填算子；混合层 down 复用 QPN 预填/解码 |
 | 23（可选） | 引擎侧 | 无新增扩展依赖；复用 patch 13 的 top1 算子（M=2/3）与 patch 15 的 affine GEMV（M≤10 小形状）；两路并发 decode |
 | 24（可选） | 引擎 + 扩展 | 依赖 ext v0.22.0 的 `skinny_gguf_q6k_hmma_gemv_sm70`；加载时生成 lm_head 的填充副本；M=1 与草稿 top1 不变 |
+| 25（可选） | 引擎 + 扩展 | 依赖 patch 12 与 ext v0.23.0 的 `skinny_gguf_hc_down_wmma_sm70` / `skinny_gguf_hc_up_wmma_sm70`（改 `hyperconnection.py`） |
+| 26（可选） | 引擎 + 扩展 | 依赖 patch 15 与 ext v0.23.0 的 `skinny_gguf_affine_wmma_sm70` / `_out_sm70`；只对 Npad=2048（M≤16）与 Npad=4608（M≤5）的 Q8_0 形状启用 |
 
 更详细的算子契约见 `ext/README.md`；每个补丁开头的注释记录前置条件、效果、风险与 `CHECK` 自检。
 
@@ -54,11 +57,11 @@
 
 | 配置 | 扩展/补丁 | 模型 | 256K + 视觉塔 KV 池 |
 |---|---|---|---:|
-| **IQ4_XS**（推荐配置） | ext v0.22.0 源码；patches `05 06 07 08 10 12 13 15 17 18 19` | `Qwen4-35B-A3B-UD-IQ4_XS` | **289,738** tokens（1.11×） |
-| **IQ3_XXS**（大上下文） | ext v0.22.0；patches `05 06 07 08 10 12 13 15 17 18 19 20 21 22` | `Qwen4-35B-A3B-UD-IQ3_XXS` | **422,189** tokens（1.61×） |
+| **IQ4_XS**（推荐配置） | ext v0.23.0 源码；patches `05 06 07 08 10 12 13 15 17 18 19` | `Qwen4-35B-A3B-UD-IQ4_XS` | **289,738** tokens（1.11×） |
+| **IQ3_XXS**（大上下文） | ext v0.23.0；patches `05 06 07 08 10 12 13 15 17 18 19 20 21 22` | `Qwen4-35B-A3B-UD-IQ3_XXS` | **422,189** tokens（1.61×） |
 
 - 测试环境：2× V100-SXM2 16GB，TP2，62 GiB 主机内存，Python 3.12 / torch 2.10.0+cu128 / CUDA 12.8；256K、batch 2048、`gpu-memory-utilization 0.92`、INT8 KV、MTP4、24 GiB CPU KV offload、外挂视觉塔。
-- IQ4 基线记录使用 ext v0.18.0；仓库内 ext v0.22.0 是向后兼容的超集（v0.20.0 新增 IQ3 lattice 解码/预填内核，v0.22.0 新增 Q6_K HMMA GEMV，均未改已有内核）。IQ3 的 `20/21/22` 补丁依赖 v0.20.0，`24` 依赖 v0.22.0。
+- IQ4 基线记录使用 ext v0.18.0；仓库内 ext v0.23.0 是向后兼容的超集（v0.20.0 新增 IQ3 lattice 解码/预填内核，v0.22.0 新增 Q6_K HMMA GEMV，v0.23.0 新增 HC WMMA 与稠密 affine WMMA 内核，均未改已有内核）。IQ3 的 `20/21/22` 补丁依赖 v0.20.0，`24` 依赖 v0.22.0，`25/26` 依赖 v0.23.0。
 - IQ3 纯文本模式（无视觉塔）同配置 KV 池为 **491,175**（1.87×）；实验日志中的长度测试可达视觉 435K（prompt 426K）/ 纯文本 500K（prompt 490K），脚本默认仍保守设为 `max-model-len 262144`。
 
 ## Muse-Glimmer 1.5 30B 独立内核扩展（muse_sm70）
@@ -121,8 +124,9 @@
 | 22 + ext | IQ3 预填 macro-kernel（canonical lattice gate/up/down + 混合层 down QPN） | 8K 冷预填 1.533 → 1.458 s；64K–185K +23–27%；2×128K 2,629 → 3,362 tok/s |
 | 23（可选） | 两路并发 M 门槛放宽（草稿 top1 M=2/3、小形状稠密 affine M≤10） | 2×45K 稳态两路步内核 22.07 → 20.84 ms/步（−5.6%）；单路场景不变 |
 | 24（可选） | Q6_K lm_head 的 HMMA（Tensor Core）GEMV，M≥2 | 2×45K 稳态两路步内核 20.84 → 19.75 ms/步（−5.3%），lm_head 2.58 → 2.02；单路目标头 0.64 → 0.50 ms/步；KV 池 −2.9% |
+| 25 + 26（可选） | HC 融合核的 WMMA 版（M=2..16）+ 稠密 Q8_0 投影的原位解量化 WMMA GEMM | 2×45K 稳态两路步内核 19.75 → 18.44 ms/步（−6.6%），每步内核数 16.8 万 → 12.7 万；单路 15.42 → 15.00（−2.7%）；不占额外显存 |
 
-未纳入的负结果/实验：dense 转 FP16（KV 池 −23%）、dp4a affine（引擎收益 <0.5% 且有贪心漂移）、DFlash2（显存和速度不划算）、512K 两卡启动概率性失败、HC 融合核 M>5 分 tile（引擎里比 cutlass 回退慢约 1 ms/步）、Q6_K 目标头 M=10 用 dp4a GEMV（不随 M 摊薄，输给 ggml；已由 patch 24 的 HMMA 内核取代）、草稿 top1 也走 HMMA（引擎里 M=2 比 dp4a 慢）、不占显存直接读原始 [N,1680] 布局（高 M 更慢）。详情见 `ext/README.md` 与 `results/`。
+未纳入的负结果/实验：dense 转 FP16（KV 池 −23%）、dp4a affine（引擎收益 <0.5% 且有贪心漂移）、DFlash2（显存和速度不划算）、512K 两卡启动概率性失败、HC 融合核 M>5 分 tile（引擎里比 cutlass 回退慢约 1 ms/步）、Q6_K 目标头 M=10 用 dp4a GEMV（不随 M 摊薄，输给 ggml；已由 patch 24 的 HMMA 内核取代）、草稿 top1 也走 HMMA（引擎里 M=2 比 dp4a 慢）、不占显存直接读原始 [N,1680] 布局（高 M 更慢）、把 M=5 的 dp4a 融合快路分 tile 扩到 M=10（见上）、Q5_K 投影走原位解量化 WMMA GEMM（解码指令约为 Q8 的两倍，输给 TurboMind）。详情见 `ext/README.md` 与 `results/`。
 
 ## 目录
 
@@ -132,7 +136,7 @@
 ├── build-ext.sh                编译 SM70 扩展（TORCH_CUDA_ARCH_LIST=7.0）
 ├── config.env.example          环境变量模板
 ├── ext/                        gguf_skinny_sm70 CUDA 扩展源码与说明
-├── patches/                    16 个引擎补丁（23、24 为可选）（对 1Cat-vLLM v1.6.1）
+├── patches/                    18 个引擎补丁（23–26 为可选）（对 1Cat-vLLM v1.6.1）
 ├── bench/                      qwen4-ab-bench.py（冷预填/解码）、qwen4-stress.py、short-decode-bench.py
 ├── tests/                      内核数值与路由单测（详见 tests/README.md）
 ├── results/                    验证与基准原始 JSON

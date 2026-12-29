@@ -1,0 +1,63 @@
+# 25 · Qwen4 HC 解码投影的 WMMA 版（M=2..16，每半 1 内核；需 ext 含 skinny_gguf_hc_*_wmma_sm70）
+# 前置: patch 12；ext 需重新编译并注册 skinny_gguf_hc_down_wmma_sm70 / skinny_gguf_hc_up_wmma_sm70。
+# 背景: 两路并发（MTP4，每请求 M=5）时 xn 是 [10,8192]，patch 12 的 dp4a 融合核对 M 敏感（M=10 一对
+#       约 42–44µs，慢于回退），于是回退到 cutlass + hc_silu + hc_gate_mix，每个混合器 5 个以上小内核。
+# 做法: _qwen4_hc_project_decode_fused 里 M∈2..16 改调 wmma 核（16×16×16 HMMA，M 补到 16，耗时与 M
+#       基本无关）：down+SiLU+inject 一个内核（沿 K 切 8 片、最后到达的块定序求和）、up+gate_mix 一个
+#       内核。M=1 仍走 dp4a（更快约 1–2µs），M>16 或扩展/算子缺失走原 torch 路径，旧 .so 下行为不变。
+# 实测: V100 16G @150W，device 1，持续态背靠背发射，成对（down+up）µs，M=1/2/5/10/16：
+#       默认时钟 wmma 16.7/17.3/17.6/18.4/18.9；dp4a（仅 M≤10）14.9/17.0/26.0/44.2/—；
+#                  cuBLAS fp16 两次 linear（不含 silu/gate_mix）24.4/27.5/25–30/26.7/27.1。
+#       锁 700MHz（引擎内 SM 时钟量级）wmma 32.2/—/34.1/37.0/38.1；dp4a 23.9/—/47.1/74.8/—；
+#                  cuBLAS 成对 33.3/—/41.6/37.4/38.8。
+#       CUDA Graph 回放（去掉 CPU 发射掩盖的真实 GPU 时间）成对 µs，M=1/2/5/10/16：
+#       默认时钟 wmma 14.0/14.3/15.3/16.9/17.9；dp4a 12.8/15.5/26.0/42.5/—；cuBLAS 成对 15.4/18.1/18.6/16.4/17.2。
+#       锁 700MHz wmma 29.4/29.7/31.3/34.3/35.6；dp4a 20.7/27.5/44.3/71.7/—；cuBLAS 成对 29.1/36.6/37.0/32.4/33.8。
+#       两个核都是显存带宽受限（每次读约 4.2–4.5MB 权重，默认时钟约 500GB/s，锁 700MHz 约减半），所以耗时
+#       与 M 基本无关。按引擎 trace 回退块每混合器约 45µs（2×45K 两路，3.82ms/步 ÷ 84）估：锁 700MHz 下每混合器
+#       省约 11µs，两路每步约 0.9ms（同一算法按默认时钟数字算是 2.4ms）；低于按 boost 时钟估的 1.0–1.3ms，以引擎实测为准。
+# 验证: tests/test-hc-wmma.py（M=1..16 × use_combine，对回退路径；WORST 1.95e-3 PASS）；引擎侧待验。
+# CHECK: vllm/models/qwen4_exp/nvidia/hyperconnection.py::skinny_gguf_hc_down_wmma_sm70
+# CHECK: vllm/models/qwen4_exp/nvidia/hyperconnection.py::and 2 <= m <= 16
+--- a/vllm/models/qwen4_exp/nvidia/hyperconnection.py
++++ b/vllm/models/qwen4_exp/nvidia/hyperconnection.py
+@@ -160,6 +160,9 @@
+ # qwen4-sm70 patch 12: fused small-M decode HC projection (skinny GGUF ext).
+ _SKINNY_HC_DOWN_OP = None
+ _SKINNY_HC_UP_OP = None
++# gguf-lab patch 25: the wmma pair (M padded to 16, time flat in M).
++_SKINNY_HC_WMMA_DOWN_OP = None
++_SKINNY_HC_WMMA_UP_OP = None
+ 
+ 
+ def _skinny_hc_load_ext() -> None:
+@@ -194,6 +197,13 @@
+ 
+ 
+ _skinny_hc_load_ext()
++# Same namespace, so this only resolves once an ext that has the wmma kernels is
++# loaded; with an older ext both stay None and nothing changes.
++try:
++    _SKINNY_HC_WMMA_DOWN_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_hc_down_wmma_sm70
++    _SKINNY_HC_WMMA_UP_OP = torch.ops.gguf_skinny_sm70.skinny_gguf_hc_up_wmma_sm70
++except AttributeError:
++    pass
+ 
+ 
+ def _qwen4_hc_project_decode_fused(
+@@ -203,6 +213,15 @@
+     use_combine: bool,
+ ) -> tuple[torch.Tensor, torch.Tensor]:
+     m = xn.shape[0]
++    if (
++        _SKINNY_HC_WMMA_DOWN_OP is not None
++        and _SKINNY_HC_WMMA_UP_OP is not None
++        and 2 <= m <= 16
++    ):
++        # gguf-lab patch 25: two wmma kernels replace cutlass + silu + gate_mix
++        # (and for M in 2..5 the dp4a pair, which scales with M). M=1 keeps dp4a.
++        lora, injection = _SKINNY_HC_WMMA_DOWN_OP(xn, down_w, use_combine)
++        return _SKINNY_HC_WMMA_UP_OP(xn, lora, up_w), injection
+     if _SKINNY_HC_DOWN_OP is not None and _SKINNY_HC_UP_OP is not None and m <= 5:
+         lora, injection = _SKINNY_HC_DOWN_OP(xn, down_w, use_combine)
+         block = _SKINNY_HC_UP_OP(xn, lora, up_w)
