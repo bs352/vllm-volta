@@ -2,7 +2,7 @@
 
 - 载体：1Cat-vLLM v1.6.1（vLLM 系 fork）+ 自写 SM70 内核扩展（独立 .so，`TORCH_LIBRARY` 注册）+ Python 接线补丁（`patches/NN-*.patch`）。
 - 硬件：双卡 2×V100-SXM2 16G（TP2，组内 NVLink），自 2026-12-13 起 150W 功耗墙；文中 tok/s 均为该功耗下实测。
-- 现役模型链：Qwen4-35B-A3B 的 IQ4_XS GGUF，补丁 **05 06 07 08 10 12 13 15 17 18 19 23 24 25 26** + MTP4。
+- 主线模型链：Qwen4-35B-A3B 的 IQ4_XS GGUF，补丁 **05 06 07 08 10 12 13 15 17 18 19 23 24 25 26** + MTP4。
 - IQ3_XXS 备选链：在 05..19 之上加 **20 21 22**（IQ3 专用 lattice 内核）。
 - 读数口径：`ms/步` = 两路并发 decode 每步 GPU 内核时间合计；`tok/s` = quick 基准（512 token 缓存命中续写，MTP4）中位，**单轮波动 ±15–25%，小于 5% 的改动不能靠 quick 判定，要看内核级 trace**。
 
@@ -14,27 +14,27 @@
 | 02 | 02-dense-fp16-shared-expert.patch | 共享专家 3 投影转 FP16 | 预填 +1%，KV 再 −27K | 实验未并入 |
 | 03 | 03-segment-shape-gdn-out.patch | GDN out 的 segment 形状修正（多模态组合必需） | 正确性/兼容修复，无独立提速 | 并入早期链 |
 | 04 | （无此编号） | — | — | — |
-| 05 | 05-small-expert-routing.patch | 小批量专家路由改走 stable 分组路径（ IQ3/IQ4 通用） | IQ4 解码 64→**80 tok/s**；是整条链第一块基石 | 现役 |
-| 06 | 06-lattice-vector-band.patch | 给 IQ3_XXS 专家向量内核补形状 (18,2048,256,256) | 曾实测去掉它 IQ3 解码 −18%（HMMA 反而慢），保留 | 现役 |
-| 07 | 07-skinny-iq4-qpn.patch | IQ4_XS 专家 QPN 打包 + skinny w13/down 内核（历经 v6–v11：SPLITK=16+软件预取、byte-pair 打包、256 项共享 LUT、预填 macro-kernel、canonical 直读） | 初版预填代价 17–18%，v9–v11 后反超：冷预填 5762/5638/5464/5312/4982 tok/s（对同场 NVFP4 100–107%）；解码 101.9/100.2/81.3 对 NVFP4 103/101/83（不开 MTP 持平） | 现役 |
-| 08 | 08-gguf-mtp-draft.patch | GGUF 主模型开 MTP4 投机解码 | 解码 101.9→**203**（8K）/187（128K）/150（2×45K），约 2× | 现役 |
+| 05 | 05-small-expert-routing.patch | 小批量专家路由改走 stable 分组路径（ IQ3/IQ4 通用） | IQ4 解码 64→**80 tok/s**；是整条链第一块基石 | 主线 |
+| 06 | 06-lattice-vector-band.patch | 给 IQ3_XXS 专家向量内核补形状 (18,2048,256,256) | 曾实测去掉它 IQ3 解码 −18%（HMMA 反而慢），保留 | 主线 |
+| 07 | 07-skinny-iq4-qpn.patch | IQ4_XS 专家 QPN 打包 + skinny w13/down 内核（历经 v6–v11：SPLITK=16+软件预取、byte-pair 打包、256 项共享 LUT、预填 macro-kernel、canonical 直读） | 初版预填代价 17–18%，v9–v11 后反超：冷预填 5762/5638/5464/5312/4982 tok/s（对同场 NVFP4 100–107%）；解码 101.9/100.2/81.3 对 NVFP4 103/101/83（不开 MTP 持平） | 主线 |
+| 08 | 08-gguf-mtp-draft.patch | GGUF 主模型开 MTP4 投机解码 | 解码 101.9→**203**（8K）/187（128K）/150（2×45K），约 2× | 主线 |
 | 09 | 09-dense-fp16-main-only.patch | 仅主稠密投影转 FP16 | 与 01/02 同族实验 | 未并入 |
-| 10 | 10-gguf-affine-blas-uncalibrated.patch | 未标定形状的稠密预填走 dequant+cuBLAS 快路 | 预填 +7–10%（5330/5262/5121/4970/4717 tok/s，达 NVFP4 87–96%）；解码无退化 | 现役 |
+| 10 | 10-gguf-affine-blas-uncalibrated.patch | 未标定形状的稠密预填走 dequant+cuBLAS 快路 | 预填 +7–10%（5330/5262/5121/4970/4717 tok/s，达 NVFP4 87–96%）；解码无退化 | 主线 |
 | 11 | （已删除） | 早期实验 | trace 无效 | 撤除 |
-| 12 | 12-hc-fused-decode.patch | HyperConnection 解码投影融合（down+up 两个自定义内核，可进 CUDA graph） | HC 部分 3.0→2.63 ms/轮（净 −0.4ms）；每轮内核数 −273（−17%）；M=5 down13.1+up13.5=26.5µs、M=10 46.2µs | 现役 |
+| 12 | 12-hc-fused-decode.patch | HyperConnection 解码投影融合（down+up 两个自定义内核，可进 CUDA graph） | HC 部分 3.0→2.63 ms/轮（净 −0.4ms）；每轮内核数 −273（−17%）；M=5 down13.1+up13.5=26.5µs、M=10 46.2µs | 主线 |
 | 13 | 13-q6k-lm-head.patch | Q6_K lm_head 自写 GEMV+top1 融合（dp4a，q8_1 现场量化） | 目标头 M=5 top1 826→639µs、草稿 M=1 327→311µs，合计 −0.25ms/轮 | 现役（后被 24 部分替代） |
 | 14 | 14-moe-route-fused.patch | MoE route 融进 w13/affine（O(S²) 共享内存排序） | 未能稳定胜出，回退 | 否决 |
-| 15 | 15-dense-affine-gemv.patch | 稠密量化投影 M≤5 走自写 GEMV（bits8/5） | 微基准 Q5 N2048 1.38×、Q8 N2048 1.44× ref；trace 预期 ~4% | 现役 |
+| 15 | 15-dense-affine-gemv.patch | 稠密量化投影 M≤5 走自写 GEMV（bits8/5） | 微基准 Q5 N2048 1.38×、Q8 N2048 1.44× ref；trace 预期 ~4% | 主线 |
 | 16 | （候选归档，未入 patches/） | Q8_0/Q5_K q8_1 激活量化 + `__dp4a` GEMM | 微基准 1.14–1.66×，但引擎实际仅省 0.35% 墙钟，且引入激活量化误差（chat 贪心漂移） | 否决归档 |
-| 17 | 17-qsa-prep-int8.patch | QSA prep 融合（norm+MRoPE+INT8 cache write 一个内核） | QSA prep 0.268→**0.145 ms/步**（−45%） | 现役 |
-| 18 | 18-gdn-verify-2step.patch | GDN verify replay 强制 TT=8 启用 2-step 路径 | GDN 0.663→**0.560 ms/步**（−15%） | 现役 |
-| 19 | 19-router-select-plan.patch | router select+plan 融合内核 | select+route 0.531→**0.425 ms/步**（−20%） | 现役 |
+| 17 | 17-qsa-prep-int8.patch | QSA prep 融合（norm+MRoPE+INT8 cache write 一个内核） | QSA prep 0.268→**0.145 ms/步**（−45%） | 主线 |
+| 18 | 18-gdn-verify-2step.patch | GDN verify replay 强制 TT=8 启用 2-step 路径 | GDN 0.663→**0.560 ms/步**（−15%） | 主线 |
+| 19 | 19-router-select-plan.patch | router select+plan 融合内核 | select+route 0.531→**0.425 ms/步**（−20%） | 主线 |
 | 20 | 20-lattice-skinny.patch | IQ3 lattice 直读 canonical bank，w13+SiLU 融合 MMA 内核（ext v0.19） | IQ3 解码 −2.52 ms/步（**−13%**） | IQ3 链 |
 | 21 | 21-lattice-down.patch | IQ3 lattice down 单投影内核（type21 splitK=4） | 与 20 合计见上；down 单独仅 −0.085 | IQ3 链 |
 | 22 | 22-lattice-prefill.patch | IQ3 预填 canonical 清除（lattice prefill macro-kernel，ext v0.20） | 8K 预填 profile 2.46→1.28s；full 冷预填 6226/6056/5846/5465（+19–27%，与 IQ4 持平） | IQ3 链 |
-| 23 | 23-concurrency-m-gates.patch | 并发 decode 的 M 门槛重排（修复 M=5→10 后快路整体回退） | 两路稳态 22.07→**20.85 ms/步**（−5.6%） | 现役 |
-| 24 | 24-q6k-hmma-lm-head.patch | Q6_K lm_head 换 HMMA 内核（Tensor Core，替代 13 的 dp4a 主路径） | 两路 20.85→**19.75 ms/步**；lm_head 2.58→2.02 ms/步；代价 +136MB/rank（KV −2.9%，util 提到 0.93） | 现役 |
-| 25 | 25-hc-wmma-m16.patch | HC 融合核换 WMMA（M=2..16 全覆盖，split-K8+到达计数器归约；M=1 留 dp4a） | 两路 19.75→**18.44 ms/步**（与 26 合计 −6.6%）；单路 15.42→15.00；每步内核数 168,123→126,745 | 现役 |
+| 23 | 23-concurrency-m-gates.patch | 并发 decode 的 M 门槛重排（修复 M=5→10 后快路整体回退） | 两路稳态 22.07→**20.85 ms/步**（−5.6%） | 主线 |
+| 24 | 24-q6k-hmma-lm-head.patch | Q6_K lm_head 换 HMMA 内核（Tensor Core，替代 13 的 dp4a 主路径） | 两路 20.85→**19.75 ms/步**；lm_head 2.58→2.02 ms/步；代价 +136MB/rank（KV −2.9%，util 提到 0.93） | 主线 |
+| 25 | 25-hc-wmma-m16.patch | HC 融合核换 WMMA（M=2..16 全覆盖，split-K8+到达计数器归约；M=1 留 dp4a） | 两路 19.75→**18.44 ms/步**（与 26 合计 −6.6%）；单路 15.42→15.00；每步内核数 168,123→126,745 | 主线 |
 | 26 | 26-affine-wmma-m16.patch | 稠密量化投影换原位解量化 WMMA GEMM（Npad=2048/4608、M≤16/≤5，吃 prepared 布局零额外显存） | 与 25 合计见上；q|k|v 单路 40.0→25.2µs | 现役（Npad=2048/4608 两档） |
 
 ## 合并里程碑（两路 2×45K 并发 decode 稳态内核时间）

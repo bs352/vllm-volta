@@ -31,10 +31,10 @@
 | 07-skinny-iq4-qpn | IQ4_XS skinny QPN + 混合量化保护 | `0253a261c31b2e155e0c9c42a1b7e1b0` |
 | 08-gguf-mtp-draft | GGUF MTP 草稿支持（MTP4） | `81d09aa7e3ec832f0877770ea3b250a4` |
 | 10-gguf-affine-blas-uncalibrated | 未标定 affine 预填 BLAS scratch | `abb6053ebcb0e9985dbe4b5d7483fd0f` |
-| 12-hc-fused-decode | HC decode 融合（M≤5 收窄） | `722669cf12903308bfb00931ffe0b16b` |
+| 12-hc-fused-decode | HC decode 融合（M≤5 收窄） | `807217ef082f197babcbd305ddddeb52` |
 | 13-q6k-lm-head | Q6_K lm_head GEMV + top1 | `f05a4fa293f0118f8de3a75caf560188` |
-| 15-dense-affine-gemv | Q8_0/Q5_K 稠密 affine GEMV | `09b3d2bb4772f4eb6f744eb63778096c` |
-| 17-qsa-prep-int8 | QSA INT8 prep 融合 | `6663d604d61458e0aff9eb1b0fe956ea` |
+| 15-dense-affine-gemv | Q8_0/Q5_K 稠密 affine GEMV | `88b00ae1c427b8c9860cf7f795b9bb9e` |
+| 17-qsa-prep-int8 | QSA INT8 prep 融合 | `df6f68b4f37f79d0b4ebdbfbdf6b4a59` |
 | 18-gdn-verify-2step | GDN verify replay TT=8 | `3d76e13ad3d6147b1a8b731a28668a96` |
 | 19-router-select-plan | router select+plan 融合 | `b1fb6f1be27928780320e328322e71f1` |
 | 20-lattice-skinny | IQ3_XXS/IQ3_S canonical 直读 w13_silu | `ef8397e339de721667d156915eb52f7c` |
