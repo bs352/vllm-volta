@@ -1,0 +1,17 @@
+# 03 · 小批量段路由放开 GDN 输出投影的形状（实验性）
+# 做法: EXTRA_SEGMENT_SHAPES 加入 (2048, 2048)，即 Q8_0 的 linear_attn.out_proj 在 TP2 下每卡的 K、N。
+# 效果: 仅解码（M≤40）。厂商在另一形状上该内核把 GDN 输出从 15.5 µs/层降到 8.3 µs/层；我们 30 层估算每步省 0.1–0.2 ms。
+# 依据: gguf_dense_segments_sm70.cuh:433 只要求 K%32==0，未写死 2560；Q8_0（类型 8）在 _FORMATS 里。
+# 风险: 中。形状没被厂商量过，内核对 2048 走的是默认 tile 配置，可能更慢；不达标时启动或首次解码会 TORCH_CHECK 报错。
+# CHECK: vllm/model_executor/layers/quantization/gguf_dense_hmma.py::EXTRA_SEGMENT_SHAPES.add((2048, 2048))
+--- a/vllm/model_executor/layers/quantization/gguf_dense_hmma.py
++++ b/vllm/model_executor/layers/quantization/gguf_dense_hmma.py
+@@ -19,6 +19,8 @@
+ _FORMATS = {12: 0, 13: 1, 14: 2, 20: 3, 23: 3, 8: 4}
+ # Models may register further measured (k, n) shapes (e.g. DeepSeek-V4.1).
+ EXTRA_SEGMENT_SHAPES: set[tuple[int, int]] = set()
++# gguf-lab patch 03: Qwen4-35B GDN out_proj under TP2 (K=2048 per rank, N=2048).
++EXTRA_SEGMENT_SHAPES.add((2048, 2048))
+ # Larger registered shapes may need a larger restore workspace.
+ MIN_WORKSPACE_BYTES = {"weight": 0, "stats": 0}
+ # The two streams may overlap shared and routed work. Keep shared scratch

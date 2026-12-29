@@ -25,6 +25,7 @@
 
 | 补丁 | 作用 | md5 |
 |---|---|---|
+| 03-segment-shape-gdn-out | GDN out 的 segment 形状修正（多模态组合必需） | `8463237e151d3a93803d454a7adb9160` |
 | 05-small-expert-routing | 小批 MoE 路由整理（E=256/H=2048） | `8d0560527431106786dff0f097aea5ff` |
 | 06-lattice-vector-band | IQ3_XXS 小批向量内核形状 | `25294f5d6be7f666d5c7574586cd2498` |
 | 07-skinny-iq4-qpn | IQ4_XS skinny QPN + 混合量化保护 | `0253a261c31b2e155e0c9c42a1b7e1b0` |
@@ -40,9 +41,9 @@
 | 21-lattice-down | IQ3 type21 down 单投影内核 | `7a5f6d851292a1eda56889f6e1d4f936` |
 | 22-lattice-prefill | IQ3 预填 macro-kernel（canonical lattice + 混合层 QPN down） | `44ef9f49dd6ae3cfbc73953cf7570128` |
 | 23-concurrency-m-gates（可选） | 两路并发 M 门槛放宽（草稿 top1 M=2/3、小形状稠密 affine M≤10） | `fcb890da0c615d537146c76be7064b50` |
-| 24-q6k-hmma-lm-head（可选） | Q6_K lm_head 的 HMMA（Tensor Core）GEMV，M≥2（需 ext v0.22.0） | `4add02196145b6fa3dd4550742458c4a` |
-| 25-hc-wmma-m16（可选） | HC 融合核的 WMMA 版（M=2..16，需 patch 12 + ext v0.23.0） | `efe2b408f8fc690271b90ce825d6e532` |
-| 26-affine-wmma-m16（可选） | 稠密 Q8_0 投影的原位解量化 WMMA GEMM（Npad 2048 / 4608，需 patch 15 + ext v0.23.0） | `6828a61588f51775314250ff3cf10c4c` |
+| 24-q6k-hmma-lm-head（可选） | Q6_K lm_head 的 HMMA（Tensor Core）GEMV，M≥2（需 ext v0.22.0） | `c645df8e77abff6fd0fbfa4835c3ab0b` |
+| 25-hc-wmma-m16（可选） | HC 融合核的 WMMA 版（M=2..16，需 patch 12 + ext v0.23.0） | `ce7a0aba006b4de427cc206eeeb54ac5` |
+| 26-affine-wmma-m16（可选） | 稠密 Q8_0 投影的原位解量化 WMMA GEMM（Npad 2048 / 4608，需 patch 15 + ext v0.23.0） | `8cc185e35c2adcf5ffd5613da02ee15d` |
 
 注：补丁 md5 为公开仓库整理后的值；与内部开发快照的差异仅来自补丁头部/注释中的私有路径、主机标签与备份名改写（未改变实际代码改动与 hunk 行数）。
 
@@ -63,7 +64,7 @@
 
 - **两路并发 decode（可选 patch 23 + 24，2026-12-28/29，`results/conc-1228/`）**：IQ4_XS 2× V100 16G（150W）、带视觉塔、256K、MTP4，patches 05..19 为基线。2×45K 稳态两路步内核：基线 22.07 → +23 **20.85** → +24 **19.75 ms/步**（−5.6% / −5.3%，累计 −10.6%）；lm_head 2.58 → 2.02 ms/步，单路目标头 0.64 → 0.50。代价：patch 24 每 rank 多占 136MB，KV 池 289,738 → 281,459（util 0.92→0.93；0.92 下 256K 视觉配置启动失败）。
   同机纯文本 196K 对比（各 6 轮）：NVFP4 vs IQ4+23+24 — 1×8K 239.4 / 220.3，1×128K 214.5 / 228.1，2×45K 单路 157.9 / 143.7、聚合 255.4 / 236.8，两路稳态内核 18.87 / 20.04 ms/步。IQ3_XXS + 23：2×45K 聚合 194.0 → 205.4。各轮 `errors=[]`。
-- **稠密块 Tensor Core 内核（可选 patch 25 + 26，2026-12-29，`results/conc-1228/{p2526,iq4txt-ab}/`）**：ext v0.23.0 + patches 05..19 + 23..26，IQ4_XS 带视觉塔 256K、util 0.93。两路稳态步内核 19.75 → **18.44 ms/步**（−6.6%），每步内核数 16.8 万 → 12.7 万；单路 15.42 → 15.00。纯文本 196K 同机对比（各 6 轮）：IQ4 2×45K 单路 168.3 / 聚合 269.2 / 两路稳态 18.53 ms/步，NVFP4 为 157.9 / 255.4 / 18.87；1×8K 230.4 vs 239.4，1×128K 222.2 vs 214.5。patch 26 只对 Npad=2048（M≤16）与 Npad=4608（M≤5）的 Q8_0 形状启用。单测 `test-hc-wmma.py`（对回退路径 1.95e-3）、`test-affine-wmma.py`（自身累加误差 ≤0.35 ulp）全过；各轮 `errors=[]`。
+- **稠密块 Tensor Core 内核（patch 25 + 26，2026-12-29 已并入双卡 V100 采用组合，`results/conc-1228/{p2526,iq4txt-ab}/`、`results/final-1229/`）：ext v0.23.0 + patches 05..19 + 23..26，IQ4_XS 带视觉塔 256K、util 0.93。两路稳态步内核 19.75 → **18.44 ms/步**（−6.6%），每步内核数 16.8 万 → 12.7 万；单路 15.42 → 15.00。纯文本 196K 同机对比（各 6 轮）：IQ4 2×45K 单路 168.3 / 聚合 269.2 / 两路稳态 18.53 ms/步，NVFP4 为 157.9 / 255.4 / 18.87；1×8K 230.4 vs 239.4，1×128K 222.2 vs 214.5。patch 26 只对 Npad=2048（M≤16）与 Npad=4608（M≤5）的 Q8_0 形状启用。单测 `test-hc-wmma.py`（对回退路径 1.95e-3）、`test-affine-wmma.py`（自身累加误差 ≤0.35 ulp）全过；各轮 `errors=[]`。终测（`results/final-1229/`）：quick 3 轮 1×8K 179.9 / 1×128K 160.5 / 2×45K 单路 128.4，零失败，接受长度 2.7–3.0；短输出 7 轮 list128 217.8 / code128 288.1 / list256 182.5 / code256 312.1。
   口径：quick 吞吐受 MTP 接受长度整轮波动影响（p23 那两次 2.76，其余 2.53–2.55），并发收益以稳态两路步内核为准。未纳入默认补丁集。
 
 ## 复现说明

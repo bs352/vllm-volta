@@ -6,7 +6,7 @@
 # 做法: (1) lm_head 权重加载完后生成一份 16B 对齐的填充副本 [N,1792]（每 210B 块补到 224B；只在这里生成，
 #           decode 路径里不分配显存，避免撞上 CUDA graph 捕获）；
 #       (2) 目标头 GEMV：M>=2 走 HMMA；M=1 与草稿 top1 不变（已在存储下限；HMMA top1 在引擎里 M=2 反而慢）。
-# 实测(双卡机 lab, 2×45K 稳态两路步, 目标头内核 ms/步): ggml mul_mat_q6_K 1.18 → q6k_hmma 0.63；单路 M=5 见总账。
+# 实测(双卡测试机 lab, 2×45K 稳态两路步, 目标头内核 ms/步): ggml mul_mat_q6_K 1.18 → q6k_hmma 0.63；单路 M=5 见总账。
 #       代价：每 rank 多占 136MB，KV 池变小（256K 视觉配置需把 --gpu-memory-utilization 提到 0.93 才能启动）。
 # 数值: 行 scale 折进 fp16 权重片段（相对舍入 2^-11），对 exact 的最大相对偏差 2.2e-3（ggml 自身的 q8 x 量化是 2.4e-2），
 #       M=1..10 argmax 全等（单测 test-q6k-hmma）。
