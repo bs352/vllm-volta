@@ -1,0 +1,580 @@
+{
+ "name": "iq3pf2-8k",
+ "wall_s": 1.3248484134674072,
+ "prompt_tokens": 8039,
+ "cached_tokens": 0,
+ "prefill_s": 1.2790874759666622,
+ "ttft_s": 1.3073749542236328,
+ "decode_s": 0.0,
+ "ranks": {
+  "dp0_pp0_tp0_dcp0_ep0_rank0.1798271710264294133.pt.trace.json.gz": {
+   "kernel_ms": 1185.1962129999995,
+   "kernels": 16079,
+   "groups": {
+    "attention/GDN/QSA": {
+     "ms": 342.8025009999999,
+     "calls": 1433
+    },
+    "w13/gate_up": {
+     "ms": 157.85059300000006,
+     "calls": 248
+    },
+    "dense GEMM/HMMA": {
+     "ms": 168.3781029999999,
+     "calls": 1384
+    },
+    "reduce/unroute": {
+     "ms": 101.82742499999992,
+     "calls": 1608
+    },
+    "其它": {
+     "ms": 72.17638800000002,
+     "calls": 1626
+    },
+    "down/affine": {
+     "ms": 100.83310499999999,
+     "calls": 1206
+    },
+    "routing/glue": {
+     "ms": 158.69706600000004,
+     "calls": 2491
+    },
+    "norm/other": {
+     "ms": 26.368794000000015,
+     "calls": 538
+    },
+    "silu/act": {
+     "ms": 56.26223799999999,
+     "calls": 5545
+    }
+   },
+   "top": [
+    {
+     "name": "void device_qsa::rows_fp8<3, true, true, true, 8>(device_qsa::Args)",
+     "ms": 270.61653799999993,
+     "calls": 61,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_w13_silu_kernel<18>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 87.26022200000003,
+     "calls": 120,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_256x128_ldg8_f2f_nn",
+     "ms": 77.01330899999999,
+     "calls": 246,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "ncclDevKernel_ReduceScatter_Sum_f16_RING_LL(ncclDevKernelArgsStorage<4096ul>)",
+     "ms": 62.11146199999995,
+     "calls": 400,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::hc_up_all4_gate_mix_h2048_kernel<false, false, false>(__half*, vllm_fn_sm70::PeerPtrs4, unsigned int*, long, __half const*, __half const*, __half const*, int, int)",
+     "ms": 57.724305999999984,
+     "calls": 494,
+     "group": "其它"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_down_lattice_kernel<21>(unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 47.448633999999984,
+     "calls": 120,
+     "group": "down/affine"
+    },
+    {
+     "name": "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<4096ul>)",
+     "ms": 43.43044800000003,
+     "calls": 459,
+     "group": "routing/glue"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x128_ldg8_f2f_nn",
+     "ms": 41.638130999999994,
+     "calls": 202,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_s884gemm_f16_128x128_tn_align8>(cutlass_70_tensorop_s884gemm_f16_128x128_tn_align8::Params)",
+     "ms": 38.03058000000001,
+     "calls": 402,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_w13_silu_kernel<21>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 33.306577,
+     "calls": 40,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "void vllm_fn_sm70::gdn_sm70::fn_gdn_recurrent_kernel<2>(__half const*, __half const*, __half const*, __half const*, __half const*, float const*, float*, int const*, int const*, bool const*, __half*, float*, float, bool, bool, bool, bool, int, int, int)",
+     "ms": 31.85514999999999,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "(anonymous namespace)::skinny_gguf_qf_w13_silu_kernel(unsigned char const*, unsigned char const*, unsigned char const*, unsigned char const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 31.088283000000004,
+     "calls": 40,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_f16_s884gemm_relu_f16_128x128_nn_align8>(cutlass_70_tensorop_f16_s884gemm_relu_f16_128x128_nn_align8::Params)",
+     "ms": 26.260285000000007,
+     "calls": 43,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::hc_combine_norm_standalone_kernel<2048>(__half const*, __half const*, __half const*, __half const*, __half*, __half*, int, bool, float)",
+     "ms": 24.521644000000016,
+     "calls": 476,
+     "group": "norm/other"
+    },
+    {
+     "name": "gguf_skinny_lattice_pf::pf_down_iq4_kernel(unsigned char const*, unsigned short const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 16.537619999999997,
+     "calls": 40,
+     "group": "down/affine"
+    },
+    {
+     "name": "(anonymous namespace)::skinny_gguf_qf_w2_affine_kernel(unsigned char const*, int const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 16.061882,
+     "calls": 40,
+     "group": "down/affine"
+    },
+    {
+     "name": "(anonymous namespace)::qpn_pf_reduce_topk_f16_kernel(__half const*, int const*, float const*, __half*, __half const*, __half const*, int, int, int, int, bool, int, int, int)",
+     "ms": 15.805650999999994,
+     "calls": 200,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "void vllm_fn_sm70::gdn_sm70::fn_gdn_cumsum_kkt_prep_ap_kernel<float, int>(__half const*, __half const*, __half*, __half*, float*, float const*, float const*, int const*, int const*, float, int, int, int)",
+     "ms": 14.757659999999998,
+     "calls": 180,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void vllm::cross_device_reduce_1stage<__half, 2>(vllm::sm70_tile_runtime::RankData*, vllm::sm70_tile_runtime::RankSignals, vllm::sm70_tile_runtime::Signal*, __half*, int, int)",
+     "ms": 14.624515999999998,
+     "calls": 90,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x128_ldg8_f2f_stages_32x1_tn",
+     "ms": 14.497375999999987,
+     "calls": 175,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_64x64_ldg8_f2f_nn",
+     "ms": 11.388945999999994,
+     "calls": 120,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_f16_s884gemm_relu_f16_128x64_nn_align8>(cutlass_70_tensorop_f16_s884gemm_relu_f16_128x64_nn_align8::Params)",
+     "ms": 9.765022,
+     "calls": 40,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void (anonymous namespace)::gguf_affine_dequant_kernel<8>(__half*, void const*, void const*, int, int, int)",
+     "ms": 9.083224000000005,
+     "calls": 800,
+     "group": "down/affine"
+    },
+    {
+     "name": "_qsa_mqa_paged_kernel",
+     "ms": 9.047848,
+     "calls": 10,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void (anonymous namespace)::gguf_affine_dequant_kernel<6>(__half*, void const*, void const*, int, int, int)",
+     "ms": 8.238760999999998,
+     "calls": 150,
+     "group": "down/affine"
+    },
+    {
+     "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+     "ms": 7.892181999999988,
+     "calls": 686,
+     "group": "silu/act"
+    },
+    {
+     "name": "_causal_conv1d_fwd_kernel",
+     "ms": 7.370217999999996,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+     "ms": 6.741585999999999,
+     "calls": 283,
+     "group": "silu/act"
+    },
+    {
+     "name": "void vllm::qsa::qsa_lexicographic_topk_kernel<512>(float const*, int const*, int*, unsigned int, unsigned int, unsigned int)",
+     "ms": 6.394835000000001,
+     "calls": 50,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<c10::Half>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<c10::Half>, std::array<char*, 3ul>)",
+     "ms": 5.966554999999997,
+     "calls": 426,
+     "group": "silu/act"
+    },
+    {
+     "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<64, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<unsigned char>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SIMT_B, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned int>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 64, 128, 64, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<64, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)0, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1>)",
+     "ms": 5.652414000000002,
+     "calls": 120,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "_fused_post_conv_kernel",
+     "ms": 5.541184999999995,
+     "calls": 180,
+     "group": "其它"
+    },
+    {
+     "name": "void cublasLt::splitKreduce_kernel<32, 16, int, float, __half, float, __half, false, __half, __half, __half, true, false, false>(cublasLt::cublasSplitKParams<float>, float const*, __half const*, __half*, __half*, float const*, float const*, __half const*, float const*, __half*, void*, long, float*, int*, float*, float*, float const*, float const*, float const*, float const*, float const*)",
+     "ms": 5.307769999999986,
+     "calls": 687,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_64x64_ldg8_f2f_tn",
+     "ms": 5.270950000000002,
+     "calls": 80,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x64_ldg8_f2f_nn",
+     "ms": 4.899803,
+     "calls": 82,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::gdn_rmsnorm_gated_d128_kernel<__half, true>(__half*, __half const*, __half const*, __half const*, long, int, int, float)",
+     "ms": 4.651875999999998,
+     "calls": 150,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void vllm::moe::topkGating<8, 256, 4, 16, 32, int, __half, (vllm::moe::ScoringFunc)0>(__half const*, bool const*, float*, int, int*, int*, int, int, int, bool, float const*)",
+     "ms": 4.6494430000000015,
+     "calls": 200,
+     "group": "routing/glue"
+    },
+    {
+     "name": "_qwen38_gdn_projection_split_kernel",
+     "ms": 3.98965,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void gguf_skinny_lattice_sm70::lattice_w13_silu_kernel<18, 16>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int, int, int, int, int)",
+     "ms": 3.501578,
+     "calls": 24,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_wmma_tensorop_f16_s161616gemm_f16_32x32_64x2_nn_align8>(cutlass_70_wmma_tensorop_f16_s161616gemm_f16_32x32_64x2_nn_align8::Params)",
+     "ms": 3.2374469999999995,
+     "calls": 90,
+     "group": "routing/glue"
+    }
+   ]
+  },
+  "dp0_pp0_tp1_dcp0_ep1_rank1.1798271710263891341.pt.trace.json.gz": {
+   "kernel_ms": 1171.4199490000003,
+   "kernels": 16069,
+   "groups": {
+    "attention/GDN/QSA": {
+     "ms": 352.242174,
+     "calls": 1433
+    },
+    "w13/gate_up": {
+     "ms": 163.18327299999999,
+     "calls": 248
+    },
+    "dense GEMM/HMMA": {
+     "ms": 174.676091,
+     "calls": 1384
+    },
+    "其它": {
+     "ms": 73.94492600000004,
+     "calls": 1616
+    },
+    "down/affine": {
+     "ms": 103.53312000000003,
+     "calls": 1206
+    },
+    "routing/glue": {
+     "ms": 157.01786700000008,
+     "calls": 2491
+    },
+    "reduce/unroute": {
+     "ms": 63.39527799999999,
+     "calls": 1608
+    },
+    "norm/other": {
+     "ms": 25.865418000000016,
+     "calls": 538
+    },
+    "silu/act": {
+     "ms": 57.56180199999997,
+     "calls": 5545
+    }
+   },
+   "top": [
+    {
+     "name": "void device_qsa::rows_fp8<3, true, true, true, 8>(device_qsa::Args)",
+     "ms": 277.8311109999999,
+     "calls": 61,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_w13_silu_kernel<18>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 89.868423,
+     "calls": 120,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_256x128_ldg8_f2f_nn",
+     "ms": 79.59166099999999,
+     "calls": 246,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::hc_up_all4_gate_mix_h2048_kernel<false, false, false>(__half*, vllm_fn_sm70::PeerPtrs4, unsigned int*, long, __half const*, __half const*, __half const*, int, int)",
+     "ms": 59.46823100000003,
+     "calls": 494,
+     "group": "其它"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_down_lattice_kernel<21>(unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 48.816285000000015,
+     "calls": 120,
+     "group": "down/affine"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x128_ldg8_f2f_nn",
+     "ms": 43.879303,
+     "calls": 202,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_s884gemm_f16_128x128_tn_align8>(cutlass_70_tensorop_s884gemm_f16_128x128_tn_align8::Params)",
+     "ms": 39.36188599999998,
+     "calls": 402,
+     "group": "routing/glue"
+    },
+    {
+     "name": "ncclDevKernel_AllGather_RING_LL(ncclDevKernelArgsStorage<4096ul>)",
+     "ms": 38.45016300000002,
+     "calls": 459,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void gguf_skinny_lattice_pf::pf_w13_silu_kernel<21>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 34.77502399999999,
+     "calls": 40,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "ncclDevKernel_ReduceScatter_Sum_f16_RING_LL(ncclDevKernelArgsStorage<4096ul>)",
+     "ms": 34.56187499999999,
+     "calls": 400,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "void vllm_fn_sm70::gdn_sm70::fn_gdn_recurrent_kernel<2>(__half const*, __half const*, __half const*, __half const*, __half const*, float const*, float*, int const*, int const*, bool const*, __half*, float*, float, bool, bool, bool, bool, int, int, int)",
+     "ms": 33.03153300000001,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "(anonymous namespace)::skinny_gguf_qf_w13_silu_kernel(unsigned char const*, unsigned char const*, unsigned char const*, unsigned char const*, __half const*, __half*, int const*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 32.07519,
+     "calls": 40,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_f16_s884gemm_relu_f16_128x128_nn_align8>(cutlass_70_tensorop_f16_s884gemm_relu_f16_128x128_nn_align8::Params)",
+     "ms": 26.912796,
+     "calls": 43,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::hc_combine_norm_standalone_kernel<2048>(__half const*, __half const*, __half const*, __half const*, __half*, __half*, int, bool, float)",
+     "ms": 24.517965000000018,
+     "calls": 476,
+     "group": "norm/other"
+    },
+    {
+     "name": "gguf_skinny_lattice_pf::pf_down_iq4_kernel(unsigned char const*, unsigned short const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 17.149798,
+     "calls": 40,
+     "group": "down/affine"
+    },
+    {
+     "name": "(anonymous namespace)::skinny_gguf_qf_w2_affine_kernel(unsigned char const*, int const*, __half const*, __half*, int const*, int const*, int const*, int const*, int, int)",
+     "ms": 16.552301,
+     "calls": 40,
+     "group": "down/affine"
+    },
+    {
+     "name": "(anonymous namespace)::qpn_pf_reduce_topk_f16_kernel(__half const*, int const*, float const*, __half*, __half const*, __half const*, int, int, int, int, bool, int, int, int)",
+     "ms": 16.247498999999998,
+     "calls": 200,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "void vllm_fn_sm70::gdn_sm70::fn_gdn_cumsum_kkt_prep_ap_kernel<float, int>(__half const*, __half const*, __half*, __half*, float*, float const*, float const*, int const*, int const*, float, int, int, int)",
+     "ms": 15.187505000000009,
+     "calls": 180,
+     "group": "routing/glue"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x128_ldg8_f2f_stages_32x1_tn",
+     "ms": 14.973417999999999,
+     "calls": 175,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_64x64_ldg8_f2f_nn",
+     "ms": 11.749165999999997,
+     "calls": 120,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_tensorop_f16_s884gemm_relu_f16_128x64_nn_align8>(cutlass_70_tensorop_f16_s884gemm_relu_f16_128x64_nn_align8::Params)",
+     "ms": 10.036563000000001,
+     "calls": 40,
+     "group": "routing/glue"
+    },
+    {
+     "name": "_qsa_mqa_paged_kernel",
+     "ms": 9.515347,
+     "calls": 10,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void (anonymous namespace)::gguf_affine_dequant_kernel<8>(__half*, void const*, void const*, int, int, int)",
+     "ms": 9.239938000000011,
+     "calls": 800,
+     "group": "down/affine"
+    },
+    {
+     "name": "void (anonymous namespace)::gguf_affine_dequant_kernel<6>(__half*, void const*, void const*, int, int, int)",
+     "ms": 8.173327,
+     "calls": 150,
+     "group": "down/affine"
+    },
+    {
+     "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<c10::Half, c10::Half, c10::Half, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+     "ms": 8.085366999999986,
+     "calls": 686,
+     "group": "silu/act"
+    },
+    {
+     "name": "_causal_conv1d_fwd_kernel",
+     "ms": 7.418389,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > >(at::TensorIteratorBase&, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> > const&)::{lambda(int)#1})",
+     "ms": 6.820822999999994,
+     "calls": 283,
+     "group": "silu/act"
+    },
+    {
+     "name": "void vllm::qsa::qsa_lexicographic_topk_kernel<512>(float const*, int const*, int*, unsigned int, unsigned int, unsigned int)",
+     "ms": 6.6610130000000005,
+     "calls": 50,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<c10::Half>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<c10::Half>, std::array<char*, 3ul>)",
+     "ms": 6.359132000000001,
+     "calls": 426,
+     "group": "silu/act"
+    },
+    {
+     "name": "void turbomind::gemm::gemm_kernel<turbomind::gemm::GemmUniversal<turbomind::gemm::Sm70, turbomind::gemm::MainloopSm70<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<64, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0>, turbomind::gemm::sm70_s884::Operand_A<__half>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Default>, turbomind::gemm::Transform_Default, turbomind::gemm::VoidOperand, 1, turbomind::gemm::sm70_s884::Operand_B_Pack<unsigned char>, turbomind::gemm::IteratorSm70<(turbomind::gemm::Striding)0, turbomind::cache_policy::Stream>, turbomind::gemm::Transform_HMMA_SIMT_B, turbomind::gemm::sm70_s884::Operand_V_Pack<unsigned int>, 32, 2, true, 1>, turbomind::gemm::Epilogue_<__half, 64, 128, 64, 128, 128, turbomind::gemm::Rearrange<turbomind::gemm::Tiled_MMA_v2<turbomind::gemm::SM70_MMA_884, turbomind::gemm::MMA_Map<64, 128, 32, 8, 32, 8, turbomind::gemm::Blocked<1, 4, (turbomind::gemm::Order)0>, 1, false>, (turbomind::gemm::Order)0> >, turbomind::gemm::sm70_s884::Operand_C<float, (turbomind::gemm::Order)1>, (turbomind::gemm::Striding)0, true>, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1> >, turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1> >(turbomind::gemm::GemmParam, turbomind::gemm::EpilogueParam, turbomind::gemm::SchedulerSm70<(turbomind::gemm::Order)0, 64, 128, 32, 32, 1, -1>)",
+     "ms": 5.902135000000001,
+     "calls": 120,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "_fused_post_conv_kernel",
+     "ms": 5.546329000000001,
+     "calls": 180,
+     "group": "其它"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_64x64_ldg8_f2f_tn",
+     "ms": 5.4285640000000015,
+     "calls": 80,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void cublasLt::splitKreduce_kernel<32, 16, int, float, __half, float, __half, false, __half, __half, __half, true, false, false>(cublasLt::cublasSplitKParams<float>, float const*, __half const*, __half*, __half*, float const*, float const*, __half const*, float const*, __half*, void*, long, float*, int*, float*, float*, float const*, float const*, float const*, float const*, float const*)",
+     "ms": 5.426139999999995,
+     "calls": 687,
+     "group": "reduce/unroute"
+    },
+    {
+     "name": "volta_fp16_s884gemm_fp16_128x64_ldg8_f2f_nn",
+     "ms": 5.108118000000001,
+     "calls": 82,
+     "group": "dense GEMM/HMMA"
+    },
+    {
+     "name": "void vllm::moe::topkGating<8, 256, 4, 16, 32, int, __half, (vllm::moe::ScoringFunc)0>(__half const*, bool const*, float*, int, int*, int*, int, int, int, bool, float const*)",
+     "ms": 4.78281,
+     "calls": 200,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void vllm_fn_sm70::hc_p2p::gdn_rmsnorm_gated_d128_kernel<__half, true>(__half*, __half const*, __half const*, __half const*, long, int, int, float)",
+     "ms": 4.675745000000003,
+     "calls": 150,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "_qwen38_gdn_projection_split_kernel",
+     "ms": 4.108507999999995,
+     "calls": 180,
+     "group": "attention/GDN/QSA"
+    },
+    {
+     "name": "void gguf_skinny_lattice_sm70::lattice_w13_silu_kernel<18, 16>(unsigned short const*, long const*, unsigned short const*, long const*, __half const*, __half*, int const*, int const*, int const*, int, int, int, int, int)",
+     "ms": 3.745948,
+     "calls": 24,
+     "group": "w13/gate_up"
+    },
+    {
+     "name": "void cutlass::Kernel2<cutlass_70_wmma_tensorop_f16_s161616gemm_f16_32x32_64x2_nn_align8>(cutlass_70_wmma_tensorop_f16_s161616gemm_f16_32x32_64x2_nn_align8::Params)",
+     "ms": 3.306593000000001,
+     "calls": 90,
+     "group": "routing/glue"
+    },
+    {
+     "name": "void vllm::cross_device_reduce_1stage<__half, 2>(vllm::sm70_tile_runtime::RankData*, vllm::sm70_tile_runtime::RankSignals, vllm::sm70_tile_runtime::Signal*, __half*, int, int)",
+     "ms": 3.2827170000000003,
+     "calls": 90,
+     "group": "reduce/unroute"
+    }
+   ]
+  }
+ },
+ "prefill_tps": 6284.949349476335
+}

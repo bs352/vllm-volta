@@ -5,7 +5,7 @@
 ## 运行环境
 
 - GPU：2× Tesla V100-SXM2 16GB（SM70），TP2，GPU 功耗上限 150W
-- 主机：x86_64，62 GiB RAM，CUDA 12.8 runtime，驱动 595 系列
+- 主机：x86_64，AMD Ryzen 7 3800X，62 GiB RAM，CUDA 12.8 runtime，驱动 595 系列
 - 引擎：1Cat-vLLM v1.6.1+cu128（`1CatAI/1CatRT` 的 `v1.6.1` tag；旧名 `1Cat-vLLM`）
 - Python / torch：Python 3.12，torch 2.10.0+cu128
 - 模型：

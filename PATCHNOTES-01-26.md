@@ -22,7 +22,7 @@
 | 10 | 10-gguf-affine-blas-uncalibrated.patch | 未标定形状的稠密预填走 dequant+cuBLAS 快路 | 预填 +7–10%（5330/5262/5121/4970/4717 tok/s，达 NVFP4 87–96%）；解码无退化 | 主线 |
 | 11 | （已删除） | 早期实验 | trace 无效 | 撤除 |
 | 12 | 12-hc-fused-decode.patch | HyperConnection 解码投影融合（down+up 两个自定义内核，可进 CUDA graph） | HC 部分 3.0→2.63 ms/轮（净 −0.4ms）；每轮内核数 −273（−17%）；M=5 down13.1+up13.5=26.5µs、M=10 46.2µs | 主线 |
-| 13 | 13-q6k-lm-head.patch | Q6_K lm_head 自写 GEMV+top1 融合（dp4a，q8_1 现场量化） | 目标头 M=5 top1 826→639µs、草稿 M=1 327→311µs，合计 −0.25ms/轮 | 现役（后被 24 部分替代） |
+| 13 | 13-q6k-lm-head.patch | Q6_K lm_head 自写 GEMV+top1 融合（dp4a，q8_1 现场量化） | 目标头 M=5 top1 826→639µs、草稿 M=1 327→311µs，合计 −0.25ms/轮 | 主线（后被 24 部分替代） |
 | 14 | 14-moe-route-fused.patch | MoE route 融进 w13/affine（O(S²) 共享内存排序） | 未能稳定胜出，回退 | 否决 |
 | 15 | 15-dense-affine-gemv.patch | 稠密量化投影 M≤5 走自写 GEMV（bits8/5） | 微基准 Q5 N2048 1.38×、Q8 N2048 1.44× ref；trace 预期 ~4% | 主线 |
 | 16 | （候选归档，未入 patches/） | Q8_0/Q5_K q8_1 激活量化 + `__dp4a` GEMM | 微基准 1.14–1.66×，但引擎实际仅省 0.35% 墙钟，且引入激活量化误差（chat 贪心漂移） | 否决归档 |
@@ -35,7 +35,7 @@
 | 23 | 23-concurrency-m-gates.patch | 并发 decode 的 M 门槛重排（修复 M=5→10 后快路整体回退） | 两路稳态 22.07→**20.85 ms/步**（−5.6%） | 主线 |
 | 24 | 24-q6k-hmma-lm-head.patch | Q6_K lm_head 换 HMMA 内核（Tensor Core，替代 13 的 dp4a 主路径） | 两路 20.85→**19.75 ms/步**；lm_head 2.58→2.02 ms/步；代价 +136MB/rank（KV −2.9%，util 提到 0.93） | 主线 |
 | 25 | 25-hc-wmma-m16.patch | HC 融合核换 WMMA（M=2..16 全覆盖，split-K8+到达计数器归约；M=1 留 dp4a） | 两路 19.75→**18.44 ms/步**（与 26 合计 −6.6%）；单路 15.42→15.00；每步内核数 168,123→126,745 | 主线 |
-| 26 | 26-affine-wmma-m16.patch | 稠密量化投影换原位解量化 WMMA GEMM（Npad=2048/4608、M≤16/≤5，吃 prepared 布局零额外显存） | 与 25 合计见上；q|k|v 单路 40.0→25.2µs | 现役（Npad=2048/4608 两档） |
+| 26 | 26-affine-wmma-m16.patch | 稠密量化投影换原位解量化 WMMA GEMM（Npad=2048/4608、M≤16/≤5，吃 prepared 布局零额外显存） | 与 25 合计见上；q|k|v 单路 40.0→25.2µs | 主线（Npad=2048/4608 两档） |
 
 ## 合并里程碑（两路 2×45K 并发 decode 稳态内核时间）
 

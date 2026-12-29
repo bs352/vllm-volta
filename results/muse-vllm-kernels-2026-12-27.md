@@ -2,7 +2,7 @@
 
 ## 环境与最终配置
 
-- 硬件：2× Tesla V100-SXM2 16GB（SM70，NVLink，150W/卡），Ryzen 7 3800X，62 GiB RAM
+- 硬件：2× Tesla V100-SXM2 16GB（SM70，NVLink，150W/卡），AMD Ryzen 7 3800X，62 GiB RAM
 - 引擎：1Cat-vLLM v1.6.1+cu128（1CatRT v1.6.1 tag），TP2，Python 3.12 / torch 2.10.0+cu128
 - 模型：Muse-Glimmer 1.5 30B NVFP4 W4A16 文本 checkpoint（NVIDIA native QPN2 布局），`max-model-len 262144`
 - 启动：`VLLM_SM70_NVFP4_QPN2=1 VLLM_SM70_NVFP4_QPN2_PREFILL=1 MUSE_VLLM_NATIVE_QPN2=1 MUSE_QPN2_ALL_ROLES=1`，FP16 KV cache，`gpu-memory-utilization 0.90`，无 speculative decoding

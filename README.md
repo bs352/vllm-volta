@@ -1,6 +1,6 @@
 # vllm-volta
 
-面向 NVIDIA V100（SM70）的 GGUF 推理内核与 **1Cat-vLLM v1.6.1** 补丁集合：自写 SM70 skinny CUDA 扩展 + 14 个引擎补丁 + 启动配置 + 基准/测试脚本。
+面向 NVIDIA V100（SM70）的 GGUF 推理内核与 **1Cat-vLLM v1.6.1** 补丁集合：自写 SM70 skinny CUDA 扩展 + 19 个引擎补丁 + 启动配置 + 基准/测试脚本。
 
 本仓库由 Qwen4-35B-A3B 在 2×V100 16GB 上的长上下文优化牵引而来，但并非所有改动都绑定该模型：MoE 小批路由、HC 投影融合、Q6_K lm_head、稠密 affine GEMV、QSA INT8 准备、router select+plan、GGUF MTP 草稿等内核/补丁与具体模型解耦，可用于其他 1Cat-vLLM v1.6.1 + GGUF 的模型（需按模型形状和量化格式重新验证；Qwen4 配置在 Qwen4-35B-A3B 上完成验收）。
 
@@ -24,7 +24,8 @@
 - `ext/` 不能单独工作：补丁 `07` 通过 `GGUF_SKINNY_EXT_DIR` 加载 `gguf_skinny_sm70*.so` 并接入 GGUF MoE 路径；其余补丁分别把对应扩展算子接入引擎，或直接优化引擎侧路径。
 - 补丁基于 v1.6.1 的 `site-packages` 用 `apply.sh` 顺序应用；脚本对每个补丁做 `# CHECK:` 固定串校验，匹配失败会整体恢复原文件。补丁不可跨版本套用。
 - 两套实测补丁集：
-  - IQ4_XS：`05 06 07 08 10 12 13 15 17 18 19`（patch 05–19 中除未采用的 01/02/09/11/16 外的采用组合）
+  - IQ4_XS：`05 06 07 08 10 12 13 15 17 18 19`（patch 01–19 中除未采用的 01/02/09/11/16 及实验性 03 外的采用组合）
+  - 可选 `03`（实验性）：GDN 输出投影加入小批量段路由形状表；12-22 对照中无独立收益，未纳入上述组合
   - IQ3_XXS：在上一行基础上追加 `20 21 22`（依赖 ext v0.20.0 的 lattice 解码/预填算子）
   - 可选 `23`（两路并发 decode）：追加在上述任一组合之后；只放宽 M 门槛，不依赖新的扩展算子。IQ4 实测 2×45K 稳态内核 −5.6%，IQ3 2×45K 聚合 +5.9%
   - 可选 `24`（并发 decode 第二步，依赖 ext v0.22.0）：追加在 `23` 之后；Q6_K lm_head 在 M≥2 时走 Tensor Core 内核。IQ4 实测再 −5.3%（累计 −10.6%），代价是每 rank 多占 136MB 显存
@@ -32,6 +33,7 @@
 
 | 补丁 | 类型 | 依赖/接入点 |
 |---|---|---|
+| 03（实验性） | 引擎侧 | 无扩展依赖；GDN 输出投影 (2048,2048) 加入小批量段路由形状表；未纳入默认组合 |
 | 05 | 引擎侧 | 无扩展依赖；小批 MoE 路由放开到 E=256 / hidden 2048 |
 | 06 | 引擎侧 | 无扩展依赖；IQ3_XXS 小批向量内核形状 |
 | 07 | 引擎 + 扩展 | 加载 `GGUF_SKINNY_EXT_DIR` 下的 `.so`；依赖 QPN / w13_silu / affine / prefill 算子，是其他扩展补丁的接线基础 |
@@ -60,7 +62,7 @@
 | **IQ4_XS**（推荐配置） | ext v0.23.0 源码；patches `05 06 07 08 10 12 13 15 17 18 19 23 24 25 26`；**12-29 起已并入双卡 V100 采用组合**（util 0.93，KV 池 281,459） | `Qwen4-35B-A3B-UD-IQ4_XS` | **281,459** tokens |
 | **IQ3_XXS**（大上下文） | ext v0.23.0；patches `05 06 07 08 10 12 13 15 17 18 19 20 21 22` | `Qwen4-35B-A3B-UD-IQ3_XXS` | **422,189** tokens（1.61×） |
 
-- 测试环境：2× V100-SXM2 16GB，TP2，62 GiB 主机内存，Python 3.12 / torch 2.10.0+cu128 / CUDA 12.8；256K、batch 2048、`gpu-memory-utilization 0.92`、INT8 KV、MTP4、24 GiB CPU KV offload、外挂视觉塔。
+- 测试环境：2× V100-SXM2 16GB（150W/卡），TP2，AMD Ryzen 7 3800X，62 GiB 主机内存，Python 3.12 / torch 2.10.0+cu128 / CUDA 12.8；256K、batch 2048、`gpu-memory-utilization 0.92`、INT8 KV、MTP4、24 GiB CPU KV offload、外挂视觉塔。
 - IQ4 基线记录使用 ext v0.18.0；仓库内 ext v0.23.0 是向后兼容的超集（v0.20.0 新增 IQ3 lattice 解码/预填内核，v0.22.0 新增 Q6_K HMMA GEMV，v0.23.0 新增 HC WMMA 与稠密 affine WMMA 内核，均未改已有内核）。IQ3 的 `20/21/22` 补丁依赖 v0.20.0，`24` 依赖 v0.22.0，`25/26` 依赖 v0.23.0。
 - IQ3 纯文本模式（无视觉塔）同配置 KV 池为 **491,175**（1.87×）；实验日志中的长度测试可达视觉 435K（prompt 426K）/ 纯文本 500K（prompt 490K），脚本默认仍保守设为 `max-model-len 262144`。
 
@@ -109,6 +111,7 @@
 
 | 编号 | 作用 | 主要收益 |
 |---|---|---|
+| 03（实验性） | GDN 输出投影 (2048,2048) 加入小批量段路由形状表 | 12-22 对照无独立收益，未纳入默认组合 |
 | 05 | 小批量 MoE 路由放开到 E=256 / hidden 2048 | 减少解码小内核 |
 | 06 | IQ3_XXS lattice 小批向量内核形状 | IQ3 专家解码小 M |
 | 07 | IQ4_XS skinny QPN（gate/up，down 可选）+ 预填 macro-kernel；混合量化保护 | 专家块合并为少量 skinny 内核；支持 IQ4/IQ3 混合层 |
@@ -137,7 +140,7 @@
 ├── build-ext.sh                编译 SM70 扩展（TORCH_CUDA_ARCH_LIST=7.0）
 ├── config.env.example          环境变量模板
 ├── ext/                        gguf_skinny_sm70 CUDA 扩展源码与说明
-├── patches/                    18 个引擎补丁（23–26 为可选）（对 1Cat-vLLM v1.6.1）
+├── patches/                    19 个引擎补丁（23–26 为可选）（对 1Cat-vLLM v1.6.1）
 ├── bench/                      qwen4-ab-bench.py（冷预填/解码）、qwen4-stress.py、short-decode-bench.py
 ├── tests/                      内核数值与路由单测（详见 tests/README.md）
 ├── results/                    验证与基准原始 JSON
